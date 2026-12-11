@@ -12,7 +12,7 @@ export interface DestinoMes {
 }
 
 /** Agrega el mes, si es nuevo, copiando el último (igual que el botón "Nuevo mes"). */
-function opsMes(p: Presentacion, mes: DestinoMes | null): Operacion[] {
+export function opsMes(p: Presentacion, mes: DestinoMes | null): Operacion[] {
   if (!mes?.nuevo || p.periodos.includes(mes.periodo)) return [];
   return [{ op: 'periodo.agregar', periodo: mes.periodo, copiarDe: p.periodos.at(-1) ?? null }];
 }
@@ -93,4 +93,6 @@ export function opsActualizarDesdeExcel(p: Presentacion, conjunto: string, filas
 /** Qué abre la ventana de carga: un bloque nuevo en una diapositiva o unos datos que ya existen. */
 export type DestinoExcel =
   | { modo: 'nuevo'; diapositiva: string; tipo: 'grafico' | 'tabla' }
-  | { modo: 'conjunto'; conjunto: string };
+  | { modo: 'conjunto'; conjunto: string }
+  /** Un libro con varias hojas para varios conjuntos (CargarLibro). */
+  | { modo: 'libro' };

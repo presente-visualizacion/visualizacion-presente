@@ -26,6 +26,7 @@ const PanelEdicion = dynamic(() => import('@/components/editor/PanelEdicion').th
 const EditorDatos = dynamic(() => import('@/components/editor/EditorDatos').then((m) => m.EditorDatos), { ssr: false });
 // La ventana de Excel (y el lector) solo se descargan al abrirla.
 const CargarExcel = dynamic(() => import('@/components/editor/CargarExcel').then((m) => m.CargarExcel), { ssr: false });
+const CargarLibro = dynamic(() => import('@/components/editor/CargarLibro').then((m) => m.CargarLibro), { ssr: false });
 
 interface Props {
   presentacion: Presentacion;
@@ -522,7 +523,10 @@ export function Visor({ presentacion: inicial, revision, editable: puedeEditar, 
         <EditorDatos presentacion={presentacion} conjuntoId={datosAbiertos} periodo={periodo} cambiar={cambiar} onCerrar={() => setDatosAbiertos(null)} />
       )}
 
-      {editando && excel && (
+      {editando && excel?.modo === 'libro' && (
+        <CargarLibro presentacion={presentacion} periodo={periodo} cambiar={cambiar} onPeriodo={setPeriodo} onCerrar={() => setExcel(null)} />
+      )}
+      {editando && excel && excel.modo !== 'libro' && (
         <CargarExcel presentacion={presentacion} destino={excel} periodo={periodo} cambiar={cambiar} onPeriodo={setPeriodo} onCerrar={() => setExcel(null)} />
       )}
 

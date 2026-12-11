@@ -21,7 +21,7 @@ original y sus datos reales no están en él; ver "Datos reales" más abajo.
 | Quién edita | Quien tenga la clave del sitio (variable `CLAVE_EDICION` en Vercel, puesta el 2026-11-17). Sin la clave no se ve ni se edita nada. |
 | Presentaciones | Varias. Cada una con sus diapositivas y sus meses. |
 | Meses | Una presentación contiene todos sus meses. Barra de meses siempre visible: al elegir un mes cambia toda la presentación. La presentación se hace cada mes con información de mes vencido. Botón "Nuevo mes" que copia el último mes. Opción de comparar con el mes anterior. |
-| Excel | Se puede cargar cualquier Excel: se elige hoja, columna del eje y columnas de series, tipo de gráfico y mes. La herramienta recuerda esa configuración para el mes siguiente. |
+| Excel | Se puede cargar cualquier Excel: se elige hoja, columna del eje y columnas de series, tipo de gráfico y mes. La herramienta recuerda esa configuración para el mes siguiente, reconoce columnas con nombres parecidos y ajusta el archivo al formato que ya tiene. Un libro con varias hojas actualiza varios datos de una vez, y todo se puede descargar en Excel. |
 | Diapositivas actuales | Las 25 se conservan, migradas al formato nuevo y editables, incluidas las tablas de propuesta de tasas, el análisis macro y Davivienda/DaviPlata. |
 | Edición | Sin código: datos, títulos, textos, colores, tipo de gráfico, agregar, quitar, duplicar y reordenar diapositivas. |
 | Tipos de gráfico | Líneas, barras, barras horizontales y área (etapa 1), más combinado barras + línea, circular (dona), dispersión, radar y cascada (pedidos el 2026-11-16, entran en la 2B). Un solo eje de valores en todos. |
@@ -91,6 +91,9 @@ Pendiente de decidir con la empresa (no bloquea el desarrollo):
   o arrastrando al presentar, PDF descargado directo con hojas que crecen y
   detalle fijo en los gráficos.
 
+- [x] **Excel: subir y descargar** (2026-12-11, ver esa sección): ajustar al
+  formato actual, subir un libro con varios datos, descargar por dato, por mes
+  o completo.
 - [x] **Ajustes de la tarde del 2026-11-19** (ver esa sección): arreglo del
   rango del eje, lo nuevo propio del mes, cuadros más chicos, tamaño de
   letra, varias personas a la vez, zoom, dejar en blanco, PDF sin
@@ -1941,6 +1944,103 @@ los meses y los textos no se tocan. Todo se deshace con Deshacer.
   resaltada y el gráfico no es de tiempo, se busca una fila que diga
   "Presente". Sin dato se escribe "—".
 - Circular, dispersión y cascada ya muestran sus cifras en el dibujo.
+
+## Excel: subir y descargar (2026-12-11)
+
+Pedido de la usuaria: al cargar Excel no reconocía las columnas y a veces
+quedaban "el doble de filas"; quería descargar la información en Excel y que
+un Excel con otro formato se ajuste solo al que ya tiene la presentación (como
+opción). Sus archivos salen de reportes internos.
+
+### Causas encontradas
+
+- **Columnas**: solo se emparejaban por nombre exacto (sin tildes ni
+  mayúsculas). "Nro. desembolsos", "Tasa EA" o los encabezados en inglés de los
+  archivos originales ("disbursements_num", "amount") quedaban sin elegir.
+- **El doble de filas**: los reportes traen varios meses en la misma hoja (o
+  la misma entidad repetida) y se cargaban todas las filas.
+
+### Ajustar al formato actual (`src/lib/excel/ajuste.ts`)
+
+Casilla "Ajustar al formato que ya tiene", prendida por defecto, en las dos
+ventanas de carga. Las notas de lo que hizo se ven en la ventana.
+
+- **Columnas** (`emparejarColumnas`, siempre, no solo con la casilla): lo
+  recordado de la última carga; después el nombre más parecido (palabras sin
+  tildes ni plurales, sinónimos y en inglés: mes/periodo/fecha/corte,
+  entidad/banco, monto/valor/amount, # → número, $ → monto, TPP → tasa;
+  parecido de letras para errores de tipeo; el tipo debe calzar); al final,
+  la misma posición si el tipo calza ("por posición: revísala"). Repetidas
+  ("Tasa", "Tasa (2)") en orden. `ubicarEncabezados` busca la fila de
+  encabezados donde mejor calzan.
+- **Antes de armar las filas** (`recortarDatos`): corta donde empieza otra
+  tabla (una fila que repite los encabezados) y, si los datos son propios de
+  cada mes y el archivo trae una columna con varios meses ("Mes", "Periodo",
+  "Fecha de corte"; con o sin año), se queda con las filas del mes que se
+  carga. Si ese mes no está, el más reciente, avisando; se puede elegir otro.
+- **Después** (`ajustarFilas`, solo para datos que ya existen): quita filas
+  de totales que antes no estaban y filas repetidas (mismo texto en las
+  columnas de texto); lleva los números a la escala de antes cuando el salto
+  es claro (x100, x1.000, x1.000.000 o inversos: `factorDeEscala`); en series
+  de tiempo escribe las fechas con el estilo de la más reciente ("oct-26"),
+  las ordena como antes y, con "Agregar los meses nuevos" (por defecto en
+  datos iguales en todos los meses), combina con lo que había en vez de
+  reemplazar.
+- `interpretarNumero` entiende flechas de variación (↑ 23,05 %, ↓ 1,2 %).
+- El pie de la ventana compara: "Se cargarán 8 filas (antes había 8)" y
+  avisa si quedan muchas más o menos.
+
+### Subir Excel con varios datos (`src/lib/excel/actualizar.ts`, `CargarLibro.tsx`)
+
+En Editar → Presentación → Excel. Un libro con varias hojas actualiza varios
+conjuntos de una vez:
+
+- `asignarHojas`: para cada conjunto, la hoja que mejor calza (nombre de la
+  hoja parecido al de los datos, la recordada, columnas encontradas; en libros
+  con una hoja por mes, la del mes). Si varios quieren la misma hoja, se la
+  queda el de nombre más parecido. Se puede cambiar la hoja a mano.
+- `planConjunto` arma las filas igual que la ventana de un conjunto y dice qué
+  cambia (`compararFilas`: celdas, filas nuevas y quitadas). Se marcan solos
+  los que cambian; "Detalles" muestra de dónde sale cada columna y los ajustes.
+- Mes: cualquiera o "Nuevo mes" (se agrega copiando el último). Todo es un
+  solo paso de deshacer.
+- Para ajustar columnas a mano, la ventana de un conjunto ("Cargar Excel").
+
+### Descargar
+
+- En la tarjeta de cada gráfico o tabla, **"Descargar Excel"**: los datos del
+  mes (o todos, si son iguales en todos los meses), con los mismos
+  encabezados, listos para editar y volver a cargar. Se arma en el navegador
+  (`descargarExcel.ts`), así sale también lo que aún se está guardando.
+- En Editar → Presentación → Excel y en Más: **"Excel de {mes}"** (datos
+  propios de ese mes, los iguales en todos completos y textos del mes) y
+  **"Excel con todos los meses"**. `hojasDeRespaldo` acepta `meses` y
+  `conjuntos`; la ruta `/api/presentaciones/[id]/excel` acepta `?mes=`. La hoja
+  Contenido explica cómo volver a subirlo.
+- Ida y vuelta probada: descargar y volver a subir no cambia nada (también con
+  la presentación real del Comité, en local).
+
+### Cómo se comprobó
+
+- `pruebas/excel-ajuste.prueba.ts` y `pruebas/excel-libro.prueba.ts`.
+- En local (sin subir datos reales), con los 11 Excel de la presentación
+  original: todas las columnas se encuentran (encabezados en inglés), los
+  libros con una hoja por mes toman la del mes, y el que trae 10 meses en una
+  hoja carga solo las 8 filas del mes.
+- En navegador con una copia de la presentación: un reporte con título, dos
+  meses, tasas como fracción, montos en pesos, una fila repetida y una de
+  totales queda igual que antes (8 filas); el Excel del mes descargado y
+  vuelto a subir da "Sin cambios" en los 22 datos; un libro con tres hojas de
+  otro formato actualiza solo los tres datos que corresponden, en un mes nuevo.
+
+### Límites
+
+- La hoja Textos no se vuelve a cargar (textos y cifras se editan en la
+  herramienta).
+- Una hoja que sirve a dos datos distintos se propone solo para el de nombre
+  más parecido; el otro se elige a mano en la lista.
+- La escala solo se corrige en saltos claros (100, 1.000, 1.000.000); un
+  archivo en miles cuando antes estaba en millones sí se corrige (x0,001).
 
 ## Cómo trabajar
 

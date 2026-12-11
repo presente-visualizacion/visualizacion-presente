@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Ellipsis, FileDown, FileJson, FileSpreadsheet, History } from 'lucide-react';
+import { nombrePeriodo } from '@/lib/periodos';
 import type { IdPeriodo } from '@/lib/tipos';
 
 interface Props {
@@ -60,9 +61,13 @@ export function MenuMas({ id, periodo, numero, historial }: Props) {
             <FileDown size={19} className="mt-0.5 shrink-0 text-tinta-suave" aria-hidden />
             <span><span className="block font-semibold">PDF solo de esta diapositiva</span><span className="block text-sm text-tinta-suave">La {numero}, en el mes que estás viendo</span></span>
           </a>
-          <a role="menuitem" href={`/api/presentaciones/${ruta}/excel`} download onClick={cerrar} className={clase}>
+          <a role="menuitem" href={`/api/presentaciones/${ruta}/excel?mes=${periodo}`} download onClick={cerrar} className={clase}>
             <FileSpreadsheet size={19} className="mt-0.5 shrink-0 text-[#0B7A4B]" aria-hidden />
-            <span><span className="block font-semibold">Respaldo en Excel</span><span className="block text-sm text-tinta-suave">Todos los datos de todos los meses, con textos y cifras</span></span>
+            <span><span className="block font-semibold">Excel de {nombrePeriodo(periodo)}</span><span className="block text-sm text-tinta-suave">Los datos y textos del mes, listos para editar y volver a subir</span></span>
+          </a>
+          <a role="menuitem" href={`/api/presentaciones/${ruta}/excel`} download onClick={cerrar} className={clase}>
+            <FileSpreadsheet size={19} className="mt-0.5 shrink-0 text-tinta-suave" aria-hidden />
+            <span><span className="block font-semibold">Excel con todos los meses</span><span className="block text-sm text-tinta-suave">Respaldo de todos los datos, con textos y cifras</span></span>
           </a>
           <a role="menuitem" href={`/api/presentaciones/${ruta}?descargar=1`} download onClick={cerrar} className={clase}>
             <FileJson size={19} className="mt-0.5 shrink-0 text-tinta-suave" aria-hidden />

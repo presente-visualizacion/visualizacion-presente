@@ -5,7 +5,7 @@
 // presentación (meses y colores). Ver "Pantalla de edición" en PLAN.md (2A y 2B).
 
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, ChartColumn, Eye, EyeOff, ClipboardCopy, ClipboardPaste, Copy, Eraser, FileSpreadsheet, Hash, LayoutGrid, Plus, Table2, Trash2, Type, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChartColumn, Eye, EyeOff, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FileSpreadsheet, Hash, LayoutGrid, Plus, Table2, Trash2, Type, X } from 'lucide-react';
 import { copiarDiapositiva, opsPegarDiapositiva } from '@/lib/edicion/portapapeles';
 import { usarPortapapeles } from './usarPortapapeles';
 import { conjuntoDe, filasDe } from '@/lib/datos';
@@ -17,6 +17,7 @@ import { nombrePeriodo } from '@/lib/periodos';
 import type { Bloque, Diapositiva, Disposicion, IdPeriodo, Presentacion } from '@/lib/tipos';
 import { AgregarBloque } from './AgregarBloque';
 import { ElegirTamano } from './ElegirTamano';
+import { descargarExcel } from './descargarExcel';
 import { opsVaciarBloque } from '@/lib/edicion/vaciar';
 import { ElegirColor, FONDOS_SUGERIDOS, FormatoSeleccion } from './Colores';
 import { DiapositivasGuardadas } from './DiapositivasGuardadas';
@@ -55,7 +56,7 @@ const TIPOS_DIAPOSITIVA: { valor: Diapositiva['tipo']; nombre: string }[] = [
 ];
 
 export function PanelEdicion(props: Props) {
-  const { presentacion, periodo, cambiar, onPeriodo, onCerrar, className = '' } = props;
+  const { presentacion, periodo, cambiar, onPeriodo, onCerrar, onCargarExcel, className = '' } = props;
   const [pestana, setPestana] = useState<'diapositiva' | 'presentacion'>('diapositiva');
   const boton = (activa: boolean) =>
     `h-8 flex-1 rounded-full text-[14px] transition-colors ${activa ? 'bg-white font-semibold text-tinta shadow-sm' : 'text-tinta-suave hover:text-tinta'}`;
@@ -78,7 +79,7 @@ export function PanelEdicion(props: Props) {
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
         {pestana === 'diapositiva'
           ? <PestanaDiapositiva {...props} />
-          : <PanelPresentacion presentacion={presentacion} periodo={periodo} cambiar={cambiar} onPeriodo={onPeriodo} />}
+          : <PanelPresentacion presentacion={presentacion} periodo={periodo} cambiar={cambiar} onPeriodo={onPeriodo} onSubirExcel={() => onCargarExcel({ modo: 'libro' })} />}
       </div>
     </aside>
   );
@@ -485,6 +486,14 @@ function ResumenDatos({ presentacion, conjuntoId, periodo, onEditar, onCargarExc
         </button>
         <button type="button" className={CLASE_BOTON} onClick={onCargarExcel} title={conjunto.origen ? 'Se propone lo mismo que la última vez' : 'Cargar estos datos desde un archivo de Excel'}>
           <FileSpreadsheet size={16} aria-hidden /> Cargar Excel
+        </button>
+        <button
+          type="button"
+          className={CLASE_BOTON}
+          title={conjunto.porPeriodo ? `Los datos de ${nombrePeriodo(periodo)}, listos para editar y volver a cargar` : 'Todos los datos, listos para editar y volver a cargar'}
+          onClick={() => void descargarExcel(presentacion, { conjuntos: [conjunto.id], ...(conjunto.porPeriodo ? { meses: [periodo] } : {}) }, conjunto.porPeriodo ? `${conjunto.nombre} - ${nombrePeriodo(periodo)}` : conjunto.nombre)}
+        >
+          <Download size={16} aria-hidden /> Descargar Excel
         </button>
       </div>
     </div>

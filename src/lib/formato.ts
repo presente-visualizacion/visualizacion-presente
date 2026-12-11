@@ -40,9 +40,13 @@ export function formatear(valor: unknown, columna?: Columna, opciones: { compact
  * - Solo puntos: si forman grupos de tres son miles ("1.234.567"); si no, el
  *   punto es decimal ("0.5").
  * - Negativos con "-" o entre paréntesis.
+ * - Flechas de variación: ↑/▲ positivo, ↓/▼ negativo.
  */
 export function interpretarNumero(texto: string): number | null {
   let t = texto.replace(/[\s  $%]/g, '');
+  // Flechas de los reportes: "↑ 23,05%" es 23,05; "↓ 1,2%" es -1,2.
+  if (/^[↓▼]/.test(t)) t = `-${t.slice(1)}`;
+  else t = t.replace(/^[↑▲]/, '');
   if (t === '' || /^[-–—]+$/.test(t)) return null;
 
   let signo = 1;

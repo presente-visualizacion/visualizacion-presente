@@ -12,7 +12,15 @@
 import { nombreDeHoja, type CeldaNueva, type HojaNueva } from './excel/escribir';
 import { sinFormato } from './formatoTexto';
 import { nombrePeriodo } from './periodos';
-import type { Bloque, Columna, ConjuntoDatos, PorPeriodo, Presentacion } from './tipos';
+import type { Bloque, Columna, ConjuntoDatos, IdPeriodo, PorPeriodo, Presentacion } from './tipos';
+
+/** Qué lleva el libro (2026-12-11): todos los meses o algunos, todos los datos o algunos. */
+export interface OpcionesRespaldo {
+  /** Solo estos meses en los datos propios de cada mes y en los textos. Si falta, todos. */
+  meses?: IdPeriodo[];
+  /** Solo estos conjuntos de datos (sin Contenido ni Textos). Si falta, todo. */
+  conjuntos?: string[];
+}
 
 const NOMBRES_BLOQUE: Record<Bloque['tipo'], string> = {
   grafico: 'Gráfico',
@@ -35,7 +43,7 @@ function encabezado(columna: Columna): string {
   return columna.unidad ? `${columna.nombre} (${columna.unidad})` : columna.nombre;
 }
 
-function hojaDeConjunto(nombre: string, conjunto: ConjuntoDatos, periodos: string[]): HojaNueva {
+function hojaDeConjunto(nombre: string, conjunto: ConjuntoDatos, periodos: string[], soloMeses?: IdPeriodo[]): HojaNueva {
   const titulos = conjunto.columnas.map(encabezado);
   if (!conjunto.porPeriodo) {
     return {
@@ -46,7 +54,7 @@ function hojaDeConjunto(nombre: string, conjunto: ConjuntoDatos, periodos: strin
   }
   const filas: CeldaNueva[][] = [['Mes', ...titulos]];
   // En el orden de la barra de meses; si hay meses fuera de ella, al final.
-  const meses = [...periodos, ...Object.keys(conjunto.filasPorPeriodo ?? {}).filter((m) => !periodos.includes(m)).sort()];
+  const meses = [...periodos, ...Object.keys(conjunto.filasPorPeriodo ?? {}).filter((m) => !periodos.includes(m)).sort()].filter((m) => !soloMeses || soloMeses.includes(m));
   for (const mes of meses) {
     for (const fila of conjunto.filasPorPeriodo?.[mes] ?? []) {
       filas.push([nombrePeriodo(mes), ...conjunto.columnas.map((c) => celdaDe(fila[c.clave], c))]);
@@ -56,25 +64,32 @@ function hojaDeConjunto(nombre: string, conjunto: ConjuntoDatos, periodos: strin
 }
 
 /** Pares [mes, valor] de un PorPeriodo, en el orden de los meses. */
-function porMes<T>(dato: PorPeriodo<T>, periodos: string[]): [string, T][] {
+function porMes<T>(dato: PorPeriodo<T>, periodos: string[], soloMeses?: IdPeriodo[]): [string, T][] {
   if (!dato.porPeriodo) return dato.valor === undefined ? [] : [['Todos los meses', dato.valor]];
   const valores = dato.valores ?? {};
-  const meses = [...periodos.filter((m) => m in valores), ...Object.keys(valores).filter((m) => !periodos.includes(m)).sort()];
+  const meses = [...periodos.filter((m) => m in valores), ...Object.keys(valores).filter((m) => !periodos.includes(m)).sort()].filter((m) => !soloMeses || soloMeses.includes(m));
   return meses.map((m) => [nombrePeriodo(m), valores[m]]);
 }
 
 /** Hojas del respaldo, listas para `escribirLibro`. */
-export function hojasDeRespaldo(p: Presentacion, ahora = new Date()): HojaNueva[] {
+export function hojasDeRespaldo(p: Presentacion, ahora = new Date(), opciones: OpcionesRespaldo = {}): HojaNueva[] {
+  const { meses } = opciones;
   // Nombres reservados primero, para que un conjunto no se llame igual.
   const usados = new Set<string>(['contenido', 'textos']);
   const hojaDe: Record<string, string> = {};
   for (const [id, conjunto] of Object.entries(p.datos)) hojaDe[id] = nombreDeHoja(conjunto.nombre || id, usados);
+  if (opciones.conjuntos) {
+    return opciones.conjuntos
+      .filter((id) => Object.hasOwn(p.datos, id))
+      .map((id) => hojaDeConjunto(hojaDe[id], p.datos[id], p.periodos, meses));
+  }
 
   const contenido: CeldaNueva[][] = [
     ['Presentación', p.nombre],
     ...(p.descripcion ? [['Descripción', p.descripcion] as CeldaNueva[]] : []),
-    ['Meses', p.periodos.map(nombrePeriodo).join(', ')],
+    ['Meses', (meses ?? p.periodos).map(nombrePeriodo).join(', ')],
     ['Descargado', ahora.toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'long', timeStyle: 'short' })],
+    ['Para actualizar', 'Cambia o agrega filas en las hojas de datos (sin cambiar los encabezados) y súbelo en Editar → Presentación → "Subir Excel con varios datos".'],
     [],
     ['N.°', 'Tipo', 'Título', 'Subtítulo', 'Bloque', 'Título del bloque', 'Hoja de datos'],
   ];
@@ -95,14 +110,14 @@ export function hojasDeRespaldo(p: Presentacion, ahora = new Date()): HojaNueva[
     for (const b of d.bloques) {
       const nombre = b.titulo ? `${NOMBRES_BLOQUE[b.tipo]}: ${b.titulo}` : NOMBRES_BLOQUE[b.tipo];
       let pares: [string, string][] = [];
-      if (b.tipo === 'texto') pares = porMes(b.contenido, p.periodos);
+      if (b.tipo === 'texto') pares = porMes(b.contenido, p.periodos, meses);
       else if (b.tipo === 'cifras') {
-        pares = porMes(b.cifras, p.periodos).map(([mes, cifras]) => [
+        pares = porMes(b.cifras, p.periodos, meses).map(([mes, cifras]) => [
           mes,
           cifras.map((c) => `${c.etiqueta}: ${c.desde ? `(de los datos) ${c.valor}` : c.valor}${c.detalle ? ` · ${c.detalle}` : ''}`).join('\n'),
         ]);
       } else if (b.tipo === 'tarjetas') {
-        pares = porMes(b.tarjetas, p.periodos).map(([mes, tarjetas]) => [mes, tarjetas.map((t) => `${t.titulo}: ${t.texto}`).join('\n')]);
+        pares = porMes(b.tarjetas, p.periodos, meses).map(([mes, tarjetas]) => [mes, tarjetas.map((t) => `${t.titulo}: ${t.texto}`).join('\n')]);
       }
       for (const [mes, valor] of pares) textos.push([i + 1, sinFormato(d.titulo), nombre, mes, valor]);
     }
@@ -110,7 +125,7 @@ export function hojasDeRespaldo(p: Presentacion, ahora = new Date()): HojaNueva[
 
   return [
     { nombre: 'Contenido', filas: contenido, anchos: [14, 12, 40, 30, 12, 34, 28] },
-    ...Object.entries(p.datos).map(([id, conjunto]) => hojaDeConjunto(hojaDe[id], conjunto, p.periodos)),
+    ...Object.entries(p.datos).map(([id, conjunto]) => hojaDeConjunto(hojaDe[id], conjunto, p.periodos, meses)),
     { nombre: 'Textos', filas: textos, encabezado: true, anchos: [6, 36, 30, 18, 90] },
   ];
 }

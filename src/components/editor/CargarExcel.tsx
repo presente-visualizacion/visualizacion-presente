@@ -10,18 +10,20 @@
 // resultan, con las operaciones de siempre.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, FileSpreadsheet, TriangleAlert, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, FileSpreadsheet, TriangleAlert, Upload, X } from 'lucide-react';
 import { Diapositiva } from '@/components/diapositivas/Diapositiva';
 import { Lienzo } from '@/components/visor/Lienzo';
 import { filasDe } from '@/lib/datos';
 import { aplicarVarias, bloquesQueUsan, type Operacion } from '@/lib/edicion/operaciones';
 import { mesSiguiente } from '@/lib/edicion/plantillas';
 import { pesoJson, SERIES_POR_FORMA, TOPES, validarPresentacion } from '@/lib/edicion/validar';
+import { filasActuales } from '@/lib/excel/actualizar';
+import { ajustarFilas, emparejarColumnas, esSerieDeTiempo, nombreMesArchivo, recortarDatos, ubicarEncabezados, type ComoSeEncontro, type Entrada } from '@/lib/excel/ajuste';
 import { motivoForma, opsActualizarDesdeExcel, opsBloqueDesdeExcel, type DestinoExcel, type DestinoMes } from '@/lib/excel/cargar';
 import type { Libro } from '@/lib/excel/leer';
 import {
-  armarFilas, buscarEncabezado, columnasDelArchivo, filasDeDatos, letraColumna, proponerEncabezados, proponerTipo, rejillaDe,
-  relocalizarEncabezados, textoCelda, type ColumnaArchivo, type Lectura, type Mapeo, type TipoPropuesto,
+  armarFilas, columnasDelArchivo, filasDeDatos, letraColumna, proponerEncabezados, proponerTipo, rejillaDe,
+  textoCelda, type ColumnaArchivo, type Lectura, type Mapeo, type TipoPropuesto,
 } from '@/lib/excel/tabla';
 import { formatear } from '@/lib/formato';
 import { nombrePeriodo } from '@/lib/periodos';
@@ -105,6 +107,12 @@ export function CargarExcel({ presentacion, destino, periodo, cambiar, onPeriodo
   const [mapa, setMapa] = useState<Record<string, number | null>>({});
   const [fechasMapa, setFechasMapa] = useState<Record<string, FormatoFecha>>({});
   const [mes, setMes] = useState<IdPeriodo | 'nuevo'>(periodo);
+  // "Ajustar al formato actual" (2026-12-11): ver src/lib/excel/ajuste.ts.
+  const [ajustar, setAjustar] = useState(true);
+  const [combinar, setCombinar] = useState(true);
+  /** Mes del archivo elegido a mano, si trae varios. */
+  const [mesArchivo, setMesArchivo] = useState<string | null>(null);
+  const [como, setComo] = useState<Record<string, ComoSeEncontro | undefined>>({});
 
   // Otra persona pudo quitar esos datos mientras tanto.
   const sinDestino = destino.modo === 'conjunto' && !conjunto;
@@ -131,8 +139,8 @@ export function CargarExcel({ presentacion, destino, periodo, cambiar, onPeriodo
       const propuesta = proponerEncabezados(rejilla);
       let fila = propuesta;
       if (conjunto) {
-        const buscados = origen ? origen.columnas.map((c) => c.encabezado) : conjunto.columnas.map((c) => c.nombre);
-        fila = relocalizarEncabezados(rejilla, buscados, origen?.encabezados ?? propuesta, base.orientacion);
+        // La fila donde mejor calzan sus columnas (por nombre parecido o recordado).
+        fila = ubicarEncabezados(rejilla, conjunto.columnas, origen?.columnas.map((c) => c.encabezado) ?? [], origen?.encabezados ?? propuesta, base.orientacion);
         if (origen && fila !== origen.encabezados) {
           const que = base.orientacion === 'filas' ? 'la fila' : 'la columna';
           notas.push(`Los encabezados estaban en ${que} ${origen.encabezados}; en este archivo están en ${que} ${fila}.`);
@@ -146,18 +154,25 @@ export function CargarExcel({ presentacion, destino, periodo, cambiar, onPeriodo
     if (conjunto) {
       const nuevoMapa: Record<string, number | null> = {};
       const nuevasFechas: Record<string, FormatoFecha> = {};
+      const nuevoComo: Record<string, ComoSeEncontro | undefined> = {};
       const faltan: string[] = [];
+      // Por nombre parecido, sinónimos o posición (no solo el nombre exacto).
+      const emparejadas = emparejarColumnas(conjunto.columnas, a.columnas, a.propuestos, origen?.columnas);
       for (const c of conjunto.columnas) {
         const recordada = origen?.columnas.find((x) => x.clave === c.clave);
-        const encontrada = (recordada && buscarEncabezado(a.columnas, recordada.encabezado)) ?? buscarEncabezado(a.columnas, c.nombre);
-        nuevoMapa[c.clave] = encontrada?.indice ?? null;
+        nuevoMapa[c.clave] = emparejadas[c.clave].indice;
+        nuevoComo[c.clave] = emparejadas[c.clave].como;
         if (recordada?.fechas) nuevasFechas[c.clave] = recordada.fechas;
-        if (!encontrada) faltan.push(recordada ? `"${c.nombre}" (antes salía de "${recordada.encabezado}")` : `"${c.nombre}"`);
+        if (emparejadas[c.clave].indice === null) faltan.push(recordada ? `"${c.nombre}" (antes salía de "${recordada.encabezado}")` : `"${c.nombre}"`);
       }
       if (faltan.length === 1) notas.push(`No encontré en el archivo de dónde sale la columna ${faltan[0]}: elígela abajo o quedará vacía.`);
       else if (faltan.length) notas.push(`No encontré en el archivo de dónde salen las columnas ${faltan.join(', ')}: elígelas abajo o quedarán vacías.`);
+      const porPosicion = conjunto.columnas.filter((c) => emparejadas[c.clave].como === 'posicion');
+      if (porPosicion.length) notas.push(`${porPosicion.map((c) => `"${c.nombre}"`).join(', ')} no ${porPosicion.length === 1 ? 'tiene' : 'tienen'} un nombre parecido en el archivo: se ${porPosicion.length === 1 ? 'eligió' : 'eligieron'} por su posición. Revísalo abajo.`);
       setMapa(nuevoMapa);
       setFechasMapa(nuevasFechas);
+      setComo(nuevoComo);
+      setMesArchivo(null);
     } else if (nuevo) {
       const textos = a.columnas.filter((c) => a.propuestos.get(c.indice)?.tipo === 'texto');
       const numericas = a.columnas.filter((c) => esNumerico(a.propuestos.get(c.indice)?.tipo ?? 'texto'));
@@ -265,7 +280,31 @@ export function CargarExcel({ presentacion, destino, periodo, cambiar, onPeriodo
         mapeo.push({ columna, indice, fechas: fechasDe(indice, ajustes[indice]?.fechas), encabezado: archivo.encabezado });
       });
     }
-    const armadas = armarFilas(analisis.datos, mapeo, lectura.sobrantes);
+    // Ajustar al formato actual: antes de armar (otra tabla debajo, varios
+    // meses en el archivo) y después (repetidas, totales, escala, fechas).
+    const notasAjuste: string[] = [];
+    let datos = analisis.datos;
+    let columnaMes: ReturnType<typeof recortarDatos>['columnaMes'] = null;
+    let mesUsado: string | null = null;
+    if (ajustar) {
+      const usadas = new Set(mapeo.map((m) => m.indice).filter((i): i is number => i !== null));
+      const r = recortarDatos({ datos, archivo: analisis.columnas, usadas, periodo: destinoMes?.periodo ?? null, mesArchivo });
+      datos = r.datos;
+      notasAjuste.push(...r.notas);
+      columnaMes = r.columnaMes;
+      mesUsado = r.mesUsado;
+    }
+    const crudas = armarFilas(datos, mapeo, lectura.sobrantes);
+    let entradas: Entrada[] = crudas.filas.map((fila, i) => ({ fila, problemas: mapeo.filter((m) => crudas.problemas.has(`${i}|${m.columna.clave}`)).map((m) => m.columna.clave) }));
+    const actuales = conjunto ? filasActuales(presentacion, conjunto, destinoMes ?? { periodo, nuevo: false }) : null;
+    const puedeCombinar = Boolean(conjunto && !conjunto.porPeriodo && esSerieDeTiempo(conjunto.columnas, conjunto.filas ?? []));
+    if (ajustar && conjunto && actuales) {
+      const r = ajustarFilas({ columnas: conjunto.columnas, entradas, referencia: actuales.referencia, existentes: actuales.antes, combinar: puedeCombinar && combinar });
+      entradas = r.entradas;
+      notasAjuste.push(...r.notas);
+    }
+    const problemas = new Set(entradas.flatMap((e, i) => e.problemas.map((clave) => `${i}|${clave}`)));
+    const armadas = { filas: entradas.map((e) => e.fila), problemas, total: crudas.total };
     const nuevoOrigen: OrigenExcel = {
       archivo: libro.archivo.slice(0, 200),
       hoja: analisis.hoja.nombre.slice(0, 100),
@@ -313,9 +352,9 @@ export function CargarExcel({ presentacion, destino, periodo, cambiar, onPeriodo
       if (!validacion.ok) motivo = `No se puede cargar así: ${validacion.errores[0]}`;
       else if (pesoJson(ops) > TOPE_ENVIO) motivo = 'Son demasiados datos para cargar de una vez: elige menos columnas o filas.';
     }
-    return { mapeo, armadas, ops, motivo, previa, diapositiva };
+    return { mapeo, armadas, ops, motivo, previa, diapositiva, notasAjuste, columnaMes, mesUsado, puedeCombinar, antes: actuales?.antes.length ?? 0 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [analisis, libro, conjunto, nuevo, mapa, fechasMapa, eje, marcadas, ajustes, forma, nombre, lectura, destinoMes?.periodo, destinoMes?.nuevo, presentacion]);
+  }, [analisis, libro, conjunto, nuevo, mapa, fechasMapa, eje, marcadas, ajustes, forma, nombre, lectura, destinoMes?.periodo, destinoMes?.nuevo, presentacion, ajustar, combinar, mesArchivo]);
 
   const cargar = () => {
     if (!resultado || resultado.motivo || !resultado.ops.length) return;
@@ -467,8 +506,12 @@ export function CargarExcel({ presentacion, destino, periodo, cambiar, onPeriodo
                   archivo={analisis.columnas}
                   propuestos={analisis.propuestos}
                   mapa={mapa}
+                  como={como}
                   fechas={fechasMapa}
-                  onMapa={(clave, indice) => setMapa((m) => ({ ...m, [clave]: indice }))}
+                  onMapa={(clave, indice) => {
+                    setMapa((m) => ({ ...m, [clave]: indice }));
+                    setComo((x) => ({ ...x, [clave]: undefined }));
+                  }}
                   onFechas={(clave, f) => setFechasMapa((m) => ({ ...m, [clave]: f }))}
                 />
               )}
@@ -545,8 +588,47 @@ export function CargarExcel({ presentacion, destino, periodo, cambiar, onPeriodo
                   />
                 ) : (
                   <p className="text-[15px] leading-snug text-tinta">
-                    Estos datos son <strong>iguales en todos los meses</strong>{filasExistentes ? ': se reemplazan para todos.' : '.'}
+                    Estos datos son <strong>iguales en todos los meses</strong>
+                    {!filasExistentes ? '.' : ajustar && resultado?.puedeCombinar && combinar ? ': se agregan los meses nuevos y se actualizan los que ya están.' : ': se reemplazan para todos.'}
                   </p>
+                )}
+              </section>
+
+              <section className="space-y-3">
+                <Subtitulo>Ajustar al formato actual</Subtitulo>
+                <Casilla
+                  etiqueta="Ajustar al formato que ya tiene"
+                  nota={conjunto
+                    ? 'Toma solo las filas del mes, quita repetidas y totales nuevos, y deja los números (% y millones) y las fechas como ya están en la presentación.'
+                    : 'Toma solo las filas del mes si el archivo trae varios y no lee otra tabla que esté debajo.'}
+                  marcada={ajustar}
+                  onCambiar={setAjustar}
+                />
+                {ajustar && resultado?.columnaMes && (
+                  <Opcion
+                    etiqueta="El archivo trae varios meses: usar las filas de"
+                    valor={resultado.mesUsado ?? resultado.columnaMes.meses.at(-1)!}
+                    opciones={resultado.columnaMes.meses.map((m) => ({ valor: m, nombre: nombreMesArchivo(m) })).reverse()}
+                    onCambiar={setMesArchivo}
+                  />
+                )}
+                {ajustar && resultado?.puedeCombinar && (
+                  <Opcion
+                    etiqueta="Con las filas que ya hay"
+                    valor={combinar ? 'combinar' : 'reemplazar'}
+                    opciones={[
+                      { valor: 'combinar', nombre: 'Agregar los meses nuevos y actualizar los que ya están' },
+                      { valor: 'reemplazar', nombre: 'Reemplazarlas todas por las del archivo' },
+                    ]}
+                    onCambiar={(v) => setCombinar(v === 'combinar')}
+                  />
+                )}
+                {ajustar && resultado && resultado.notasAjuste.length > 0 && (
+                  <ul aria-label="Ajustes hechos" className="space-y-1.5 rounded-lg bg-[#F1F7F3] p-3 text-[13px] leading-snug text-tinta">
+                    {resultado.notasAjuste.map((n) => (
+                      <li key={n} className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-[#0B7A4B]" aria-hidden />{n}</li>
+                    ))}
+                  </ul>
                 )}
               </section>
 
@@ -624,7 +706,11 @@ export function CargarExcel({ presentacion, destino, periodo, cambiar, onPeriodo
             ) : (
               <>
                 Se cargarán <strong className="text-tinta">{resultado.armadas.filas.length} {resultado.armadas.filas.length === 1 ? 'fila' : 'filas'}</strong>
-                {destinoMes ? <> en <strong className="text-tinta">{nombrePeriodo(destinoMes.periodo)}</strong></> : ' para todos los meses'}.
+                {destinoMes ? <> en <strong className="text-tinta">{nombrePeriodo(destinoMes.periodo)}</strong></> : ' para todos los meses'}
+                {conjunto && resultado.antes > 0 && <> (antes {resultado.antes === 1 ? 'había 1' : `había ${resultado.antes}`})</>}.
+                {conjunto && resultado.antes > 0 && (resultado.armadas.filas.length >= resultado.antes * 1.5 || resultado.armadas.filas.length <= resultado.antes * 0.5) && (
+                  <> <span className="font-semibold text-[#9A5B00]">Son muchas {resultado.armadas.filas.length > resultado.antes ? 'más' : 'menos'} que antes: revisa el resultado.</span></>
+                )}
                 {resultado.armadas.problemas.size > 0 && (
                   <> <span className="text-[#8E1015]">{resultado.armadas.problemas.size === 1 ? '1 celda no se entendió y queda vacía' : `${resultado.armadas.problemas.size} celdas no se entendieron y quedan vacías`} (en rojo en "Resultado").</span></>
                 )}
@@ -845,11 +931,19 @@ function ColumnasNuevas({ tipo, columnas, propuestos, eje, marcadas, forma, ajus
   );
 }
 
-function ColumnasConjunto({ columnas, archivo, propuestos, mapa, fechas, onMapa, onFechas }: {
+const COMO: Record<ComoSeEncontro, { texto: string; clase: string } | null> = {
+  recordada: { texto: 'como la última vez', clase: 'text-tinta-suave' },
+  igual: null,
+  parecida: { texto: 'nombre parecido', clase: 'text-tinta-suave' },
+  posicion: { texto: 'por posición: revísala', clase: 'font-semibold text-[#9A5B00]' },
+};
+
+function ColumnasConjunto({ columnas, archivo, propuestos, mapa, como, fechas, onMapa, onFechas }: {
   columnas: Columna[];
   archivo: ColumnaArchivo[];
   propuestos: Map<number, TipoPropuesto>;
   mapa: Record<string, number | null>;
+  como: Record<string, ComoSeEncontro | undefined>;
   fechas: Record<string, FormatoFecha>;
   onMapa: (clave: string, indice: number | null) => void;
   onFechas: (clave: string, f: FormatoFecha) => void;
@@ -876,6 +970,9 @@ function ColumnasConjunto({ columnas, archivo, propuestos, mapa, fechas, onMapa,
                 <option value="">— Dejar vacía —</option>
                 {archivo.map((a) => <option key={a.indice} value={a.indice}>{a.posicion} · {a.encabezado}</option>)}
               </select>
+              {indice !== null && como[c.clave] && COMO[como[c.clave]!] && (
+                <p className={`mt-1 text-[12px] ${COMO[como[c.clave]!]!.clase}`}>Encontrada por {COMO[como[c.clave]!]!.texto}</p>
+              )}
               {conFechas && (
                 <div className="mt-1.5 flex justify-end">
                   <SelectorFechas etiqueta={`Fechas de ${c.nombre}`} valor={fechas[c.clave] ?? conFechas} onCambiar={(f) => onFechas(c.clave, f)} />

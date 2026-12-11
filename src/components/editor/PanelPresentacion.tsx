@@ -2,7 +2,7 @@
 
 // Pestaña "Presentación" del panel: descripción, meses y colores del tema.
 
-import { CalendarMinus, CalendarPlus, Download, Eraser, RotateCcw, TriangleAlert } from 'lucide-react';
+import { CalendarMinus, CalendarPlus, Download, Eraser, RotateCcw, TriangleAlert, Upload } from 'lucide-react';
 import { contraste, CONTRASTE_MINIMO, esColor } from '@/lib/color';
 import type { Operacion } from '@/lib/edicion/operaciones';
 import { mesSiguiente } from '@/lib/edicion/plantillas';
@@ -13,6 +13,7 @@ import type { IdPeriodo, Presentacion, Tema } from '@/lib/tipos';
 import { BotonConfirmar, Campo, CLASE_BOTON, CLASE_BOTON_PRINCIPAL, Subtitulo } from './piezas';
 import { ElegirFuente } from './ElegirFuente';
 import { ElegirTamano } from './ElegirTamano';
+import { descargarExcel } from './descargarExcel';
 import { opsVaciarMes } from '@/lib/edicion/vaciar';
 
 interface Props {
@@ -21,9 +22,11 @@ interface Props {
   cambiar: (ops: Operacion | Operacion[], grupo?: string) => void;
   /** Lleva la barra de meses a ese mes. */
   onPeriodo: (periodo: IdPeriodo) => void;
+  /** Abre "Subir Excel con varios datos". */
+  onSubirExcel: () => void;
 }
 
-export function PanelPresentacion({ presentacion, periodo, cambiar, onPeriodo }: Props) {
+export function PanelPresentacion({ presentacion, periodo, cambiar, onPeriodo, onSubirExcel }: Props) {
   const { periodos, tema } = presentacion;
   const ultimo = periodos[periodos.length - 1];
   const siguiente = mesSiguiente(ultimo);
@@ -87,6 +90,33 @@ export function PanelPresentacion({ presentacion, periodo, cambiar, onPeriodo }:
             onConfirmar={quitarMes}
           />
         </div>
+      </section>
+
+      <section aria-labelledby="panel-excel" className="space-y-3 border-t border-linea pt-5">
+        <h2 id="panel-excel" className="text-[13px] font-semibold uppercase tracking-wide text-tinta-suave">Excel</h2>
+        <div>
+          <button type="button" className={CLASE_BOTON_PRINCIPAL} onClick={onSubirExcel}>
+            <Upload size={16} aria-hidden /> Subir Excel con varios datos
+          </button>
+          <p className="mt-1.5 text-[13px] leading-snug text-tinta-suave">
+            Un libro con varias hojas actualiza varios gráficos y tablas de una vez. Antes de cargar ves qué cambia en cada uno.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={CLASE_BOTON}
+            onClick={() => void descargarExcel(presentacion, { meses: [periodo] }, `${presentacion.nombre} - ${nombrePeriodo(periodo)}`)}
+          >
+            <Download size={16} aria-hidden /> Descargar Excel de {nombrePeriodo(periodo)}
+          </button>
+          <button type="button" className={CLASE_BOTON} onClick={() => void descargarExcel(presentacion, {}, `${presentacion.nombre} - todos los meses`)}>
+            <Download size={16} aria-hidden /> Con todos los meses
+          </button>
+        </div>
+        <p className="text-[13px] leading-snug text-tinta-suave">
+          Sale una hoja por cada dato, con los mismos encabezados: cambia los números, guárdalo y súbelo con el botón de arriba.
+        </p>
       </section>
 
       <section className="border-t border-linea pt-5">
