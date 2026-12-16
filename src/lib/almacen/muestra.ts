@@ -25,6 +25,12 @@ export const almacenMuestra: Almacen = {
   async presencia() {
     return 0;
   },
+  async guardarImagen() {
+    throw new Error('Solo lectura: no hay base de datos conectada.');
+  },
+  async obtenerImagen() {
+    return null;
+  },
   async aplicar() {
     throw new Error('El almacén de muestra es de solo lectura.');
   },

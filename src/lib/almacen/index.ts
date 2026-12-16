@@ -62,6 +62,10 @@ export interface Almacen {
    * cuántas otras pestañas editan la misma presentación en este momento.
    */
   presencia(id: string, sesion: string, salir?: boolean): Promise<number>;
+  /** Guarda una imagen (ya revisada) con ese id. Si ya existe, no hace nada. */
+  guardarImagen(id: string, tipo: string, bytes: Uint8Array): Promise<void>;
+  /** Una imagen subida, o null si no existe. */
+  obtenerImagen(id: string): Promise<{ tipo: string; bytes: Uint8Array } | null>;
   /** Aplica las operaciones sobre la versión más reciente y guarda. */
   aplicar(id: string, revisionBase: number, ops: Operacion[]): Promise<ResultadoGuardado>;
   /** Para importar presentaciones completas (etapas 3 a 5). */

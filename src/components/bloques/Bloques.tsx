@@ -8,10 +8,11 @@ import { trozos } from '@/lib/formatoTexto';
 import { contraste } from '@/lib/color';
 import { fuenteCss } from '@/lib/fuentes';
 import { Editando, EscalaLetra, FuenteActual } from './graficoComun';
+import { ruta as rutaImagen } from '@/lib/imagenes';
 import { conMes } from '@/lib/periodos';
 import { armarTabla, type ColumnaVista, type TablaArmada } from '@/lib/tablas';
 import type {
-  Bloque, BloqueCifras, BloqueGrafico, BloqueTabla, BloqueTarjetas, BloqueTexto, Fila, IdPeriodo, Presentacion, Resaltado,
+  Bloque, BloqueImagen, BloqueCifras, BloqueGrafico, BloqueTabla, BloqueTarjetas, BloqueTexto, Fila, IdPeriodo, Presentacion, Resaltado,
 } from '@/lib/tipos';
 import { SinDatos } from './SinDatos';
 
@@ -124,12 +125,36 @@ export function VistaBloque({ bloque, ...contexto }: Contexto & { bloque: Bloque
   return <div data-vp-bloque={bloque.id} className="h-full min-h-0 min-w-0" style={estilo}>{interior}</div>;
 }
 
+/** Imagen subida; mientras no hay, al editar, un recuadro para subirla. */
+function VistaImagen({ bloque }: { bloque: BloqueImagen }) {
+  const editando = useContext(Editando);
+  if (!bloque.imagen) {
+    if (!editando) return null;
+    return (
+      <div className="@container flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-[10px] border border-dashed border-linea-fuerte px-[12px] text-center">
+        <p className="hidden text-[18px] font-semibold text-tinta @[140px]:block">Sin imagen</p>
+        <p className="mt-[4px] hidden text-[14px] text-tinta-suave @[220px]:block">Súbela en el panel de la derecha.</p>
+      </div>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={rutaImagen(bloque.imagen)}
+      alt={bloque.alt ?? ''}
+      draggable={false}
+      className={`block h-full min-h-0 w-full ${bloque.ajuste === 'cubrir' ? 'rounded-[10px] object-cover' : 'object-contain'}`}
+    />
+  );
+}
+
 /** true si el bloque no tiene nada que mostrar en ese mes. */
 export function vacioEnMes(bloque: Bloque, presentacion: Presentacion, periodo: IdPeriodo): boolean {
   switch (bloque.tipo) {
     case 'texto': return !valorDe(bloque.contenido, periodo)?.trim();
     case 'cifras': return !valorDe(bloque.cifras, periodo)?.length;
     case 'tarjetas': return !valorDe(bloque.tarjetas, periodo)?.length;
+    case 'imagen': return !bloque.imagen;
     default: {
       const conjunto = conjuntoDe(presentacion, bloque.datos);
       return !conjunto || !filasDe(conjunto, periodo)?.length;
@@ -149,6 +174,7 @@ function VistaBloqueInterior({ bloque, ...contexto }: Contexto & { bloque: Bloqu
       case 'texto': return <VistaTexto bloque={bloque} {...contexto} />;
       case 'cifras': return <VistaCifras bloque={bloque} {...contexto} />;
       case 'tarjetas': return <VistaTarjetas bloque={bloque} {...contexto} />;
+      case 'imagen': return <VistaImagen bloque={bloque} />;
     }
   })();
   const conMarco = !bloque.titulo && !bloque.nota ? contenido : (
@@ -175,6 +201,8 @@ function VistaBloqueInterior({ bloque, ...contexto }: Contexto & { bloque: Bloqu
 
 /** true si sobre ese color se lee mejor la letra blanca. */
 export function esOscuro(hex: string): boolean {
+  // 'degradado': el de la marca (magenta), con letra blanca.
+  if (hex === 'degradado') return true;
   return contraste(hex, '#FFFFFF') > contraste(hex, '#241A20');
 }
 
@@ -287,15 +315,18 @@ function Tabla({ tabla, resaltar }: { tabla: TablaArmada; resaltar?: Resaltado }
               );
             }
             const destacada = resaltar && String(f.fila[resaltar.columna]) === resaltar.valor;
+            // Fila de totales ("Total", "Total general", "Total promedio:"): en
+            // negrita, con una línea arriba, y sin "—" en lo que no tiene valor.
+            const total = esFilaTotal(String(f.fila[columnas[0]?.clave] ?? ''));
             return (
-              <tr key={i} style={{ height: altoFila }} className={destacada ? 'bg-tinte font-semibold' : 'hover:bg-fondo-app'}>
+              <tr key={i} style={{ height: altoFila }} className={destacada ? 'bg-tinte font-semibold' : total ? 'bg-fondo-app font-bold' : 'hover:bg-fondo-app'}>
                 {columnas.map((c, j) => (
                   <td
                     key={c.clave}
-                    className={`${margen} ${ultima ? '' : 'border-b border-linea'} ${alinear(j)} ${derecha[j] ? 'whitespace-nowrap' : ''} ${separador(j)} ${c.calculada ? 'text-[0.9em]' : ''} ${destacada && j === 0 ? 'text-primario' : ''}`}
+                    className={`${margen} ${ultima ? '' : 'border-b border-linea'} ${total ? 'border-t-2 border-t-linea-fuerte' : ''} ${alinear(j)} ${derecha[j] ? 'whitespace-nowrap' : ''} ${separador(j)} ${c.calculada ? 'text-[0.9em]' : ''} ${destacada && j === 0 ? 'text-primario' : ''}`}
                     style={destacada && j === 0 ? { boxShadow: 'inset 4px 0 0 var(--vp-primario)' } : undefined}
                   >
-                    <Celda valor={f.fila[c.clave]} columna={c.columna} />
+                    {total && (f.fila[c.clave] === null || f.fila[c.clave] === undefined) ? null : <Celda valor={f.fila[c.clave]} columna={c.columna} />}
                   </td>
                 ))}
               </tr>
@@ -306,6 +337,9 @@ function Tabla({ tabla, resaltar }: { tabla: TablaArmada; resaltar?: Resaltado }
     </div>
   );
 }
+
+/** "Total", "Total general", "Total promedio:", "Totales"... (2026-12-16). */
+export const esFilaTotal = (texto: string) => /^\s*(total(es)?|gran total)\b/i.test(texto);
 
 /** "**así**" se escribe en negrita y "{azul:así}" en color (ver formatoTexto.ts). */
 export function ConNegritas({ texto }: { texto: string }) {
@@ -409,7 +443,7 @@ function VistaCifras({ bloque, presentacion, periodo }: Contexto & { bloque: Blo
   return (
     <div ref={caja} className="h-full">
       <dl
-        className={vertical ? 'flex h-full flex-col justify-center gap-[18px] border-l border-linea-fuerte pl-[28px]' : 'grid divide-x divide-linea-fuerte'}
+        className={vertical ? 'flex h-full flex-col justify-center-safe gap-[18px] border-l border-linea-fuerte pl-[28px]' : 'grid divide-x divide-linea-fuerte'}
         style={vertical ? undefined : { gridTemplateColumns: `repeat(${cifras.length}, minmax(0, 1fr))` }}
       >
         {vistas.map((cifra, i) => (

@@ -10,6 +10,8 @@
   --vp-primario: #D4145A;
   --vp-degradado: linear-gradient(to bottom, #AC004A, #D50058, #FF0065, #FF4769, #FF8E6E);
   --vp-degradado-h: linear-gradient(to right, #AC004A, #D50058, #FF0065, #FF4769, #FF8E6E);
+  /* Fondo de marca de portadas y cierres (como en el PowerPoint de Presente). */
+  --vp-degradado-diagonal: linear-gradient(160deg, #AC004A 0%, #D50058 38%, #FF0065 62%, #FF4769 82%, #FF8E6E 100%);
 }
 
 @theme inline {

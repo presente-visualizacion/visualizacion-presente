@@ -147,7 +147,8 @@ export function lugarLibre(ocupados: Ubicacion[]): Ubicacion | null {
 /**
  * Lugar para un bloque nuevo en una diapositiva libre. Si no hay espacio
  * libre, achica lo que llega hasta abajo para dejar las 2 últimas filas
- * (`cambios`); si ni así, el bloque va encima, al centro, para moverlo.
+ * (`cambios`), salvo que alguno quede aplastado; si no, el bloque va encima,
+ * al centro, para moverlo.
  */
 export function hacerLugar(ocupados: { id: string; ubicacion: Ubicacion }[]): { ubicacion: Ubicacion; cambios: { id: string; ubicacion: Ubicacion }[] } {
   const libre = lugarLibre(ocupados.map((o) => o.ubicacion));
@@ -158,8 +159,11 @@ export function hacerLugar(ocupados: { id: string; ubicacion: Ubicacion }[]): { 
   for (const o of ocupados) {
     const u = o.ubicacion;
     if (u.fila + u.alto - 1 <= tope) continue;
-    if (u.fila > tope) return { ubicacion: { columna: 3 * C + 1, ancho: 6 * C, fila: 2 * F + 1, alto: 3 * F }, cambios: [] };
-    cambios.push({ id: o.id, ubicacion: { ...u, alto: tope - u.fila + 1 } });
+    const nuevoAlto = tope - u.fila + 1;
+    // Si habría que aplastar un bloque (menos de la mitad o de 6 filas), mejor
+    // encima, al centro, para moverlo (2026-12-16: un bloque de cifras quedaba de 2 filas).
+    if (u.fila > tope || nuevoAlto < Math.max(6, Math.ceil(u.alto / 2))) return { ubicacion: { columna: 3 * C + 1, ancho: 6 * C, fila: 2 * F + 1, alto: 3 * F }, cambios: [] };
+    cambios.push({ id: o.id, ubicacion: { ...u, alto: nuevoAlto } });
   }
   return { ubicacion: { columna: 1, ancho: COLUMNAS_LIBRE, fila: tope + 1, alto }, cambios };
 }

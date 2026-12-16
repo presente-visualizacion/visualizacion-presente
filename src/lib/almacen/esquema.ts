@@ -31,6 +31,14 @@ const SENTENCIAS = [
   `alter table versiones add column if not exists nota text`,
   // 2026-11-19: quién está editando ahora (una fila por pestaña, se renueva
   // cada pocos segundos). Ver "Varias personas a la vez" en PLAN.md.
+  // 2026-12-16: imágenes subidas (ver src/lib/imagenes.ts).
+  `create table if not exists imagenes (
+     id     text primary key,
+     tipo   text not null,
+     datos  text not null,
+     bytes  integer not null,
+     creado timestamptz not null default now()
+   )`,
   `create table if not exists presencia (
      presentacion text not null,
      sesion       text not null,

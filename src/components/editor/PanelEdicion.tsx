@@ -5,7 +5,7 @@
 // presentación (meses y colores). Ver "Pantalla de edición" en PLAN.md (2A y 2B).
 
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, ChartColumn, Eye, EyeOff, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FileSpreadsheet, Hash, LayoutGrid, Plus, Table2, Trash2, Type, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChartColumn, Eye, EyeOff, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FileSpreadsheet, Hash, Image as IconoImagen, LayoutGrid, Plus, Table2, Trash2, Type, X } from 'lucide-react';
 import { copiarDiapositiva, opsPegarDiapositiva } from '@/lib/edicion/portapapeles';
 import { usarPortapapeles } from './usarPortapapeles';
 import { conjuntoDe, filasDe } from '@/lib/datos';
@@ -17,6 +17,7 @@ import { nombrePeriodo } from '@/lib/periodos';
 import type { Bloque, Diapositiva, Disposicion, IdPeriodo, Presentacion } from '@/lib/tipos';
 import { AgregarBloque } from './AgregarBloque';
 import { ElegirTamano } from './ElegirTamano';
+import { EditorImagen } from './EditorImagen';
 import { descargarExcel } from './descargarExcel';
 import { opsVaciarBloque } from '@/lib/edicion/vaciar';
 import { ElegirColor, FONDOS_SUGERIDOS, FormatoSeleccion } from './Colores';
@@ -47,8 +48,8 @@ interface Props {
   className?: string;
 }
 
-const NOMBRES: Record<Bloque['tipo'], string> = { grafico: 'Gráfico', tabla: 'Tabla', texto: 'Texto', cifras: 'Cifras', tarjetas: 'Tarjetas' };
-const ICONOS = { grafico: ChartColumn, tabla: Table2, texto: Type, cifras: Hash, tarjetas: LayoutGrid };
+const NOMBRES: Record<Bloque['tipo'], string> = { grafico: 'Gráfico', tabla: 'Tabla', texto: 'Texto', cifras: 'Cifras', tarjetas: 'Tarjetas', imagen: 'Imagen' };
+const ICONOS = { grafico: ChartColumn, tabla: Table2, texto: Type, cifras: Hash, tarjetas: LayoutGrid, imagen: IconoImagen };
 const TIPOS_DIAPOSITIVA: { valor: Diapositiva['tipo']; nombre: string }[] = [
   { valor: 'portada', nombre: 'Portada' },
   { valor: 'contenido', nombre: 'Contenido (gráficos, tablas, textos)' },
@@ -133,7 +134,7 @@ function PestanaDiapositiva({ presentacion, diapositiva, periodo, cambiar, onEdi
         <ElegirColor
           etiqueta="Fondo de la diapositiva"
           valor={diapositiva.fondo ?? null}
-          opciones={FONDOS_SUGERIDOS}
+          opciones={[{ nombre: 'Degradado de Presente (portadas y cierres)', color: 'degradado' }, ...FONDOS_SUGERIDOS]}
           ninguno="Blanco"
           onCambiar={(valor) => cambiar({ op: 'diapositiva.fondo', diapositiva: diapositiva.id, valor })}
           nota={diapositiva.fondo && esOscuro(diapositiva.fondo) && diapositiva.bloques.some((b) => b.tipo === 'grafico')
@@ -388,6 +389,7 @@ function TarjetaBloque({ presentacion, diapositiva, bloque, indice, periodo, cam
       {bloque.tipo === 'texto' && <EditorTexto key={`${bloque.id}|${periodo}`} presentacion={presentacion} bloque={bloque} periodo={periodo} cambiar={cambiar} />}
       {bloque.tipo === 'cifras' && <EditorCifras presentacion={presentacion} bloque={bloque} periodo={periodo} cambiar={cambiar} />}
       {bloque.tipo === 'tarjetas' && <EditorTarjetas presentacion={presentacion} bloque={bloque} periodo={periodo} cambiar={cambiar} />}
+      {bloque.tipo === 'imagen' && <EditorImagen bloque={bloque} cambiar={cambiar} />}
       {(bloque.tipo === 'grafico' || bloque.tipo === 'tabla') && (
         <ResumenDatos
           presentacion={presentacion}
@@ -407,7 +409,7 @@ function TarjetaBloque({ presentacion, diapositiva, bloque, indice, periodo, cam
 /** "Dejar en blanco": borra lo del mes sin quitar la estructura (ver src/lib/edicion/vaciar.ts). */
 function VaciarBloque({ presentacion, bloque, periodo, cambiar }: { presentacion: Presentacion; bloque: Bloque; periodo: IdPeriodo; cambiar: Props['cambiar'] }) {
   const ops = opsVaciarBloque(presentacion, bloque, periodo);
-  if (!ops.length) return null;
+  if (!ops.length || bloque.tipo === 'imagen') return null;
   const mes = nombrePeriodo(periodo);
   const deDatos = bloque.tipo === 'grafico' || bloque.tipo === 'tabla';
   const conjunto = deDatos ? presentacion.datos[bloque.datos] : undefined;

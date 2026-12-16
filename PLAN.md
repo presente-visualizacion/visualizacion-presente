@@ -91,6 +91,8 @@ Pendiente de decidir con la empresa (no bloquea el desarrollo):
   o arrastrando al presentar, PDF descargado directo con hojas que crecen y
   detalle fijo en los gráficos.
 
+- [x] **Imágenes, fondo de marca y archivo de la presentación** (2026-12-16,
+  ver esa sección); el Presupuesto 2027 se importa con un archivo aparte.
 - [x] **Excel: subir y descargar** (2026-12-11, ver esa sección): ajustar al
   formato actual, subir un libro con varios datos, descargar por dato, por mes
   o completo.
@@ -1944,6 +1946,73 @@ los meses y los textos no se tocan. Todo se deshace con Deshacer.
   resaltada y el gráfico no es de tiempo, se busca una fila que diga
   "Presente". Sin dato se escribe "—".
 - Circular, dispersión y cascada ya muestran sus cifras en el dibujo.
+
+## Imágenes, fondo de marca y archivo de la presentación (2026-12-16)
+
+Pedido: migrar el PowerPoint "Presupuesto y Estrategia 2027" (9 diapositivas:
+portadas con el degradado de la marca, dos tablas de Excel incrustadas, textos,
+una imagen del proceso BNPL, logos de Addi y Sistecrédito, cifras de Kiowa),
+más estético, con tablas editables e imágenes; y si algo no se podía, ajustar
+la herramienta primero.
+
+### Lo que no se podía y se agregó
+
+- **Imágenes**: bloque `imagen` (`BloqueImagen`: `imagen` (id), `alt`,
+  `ajuste` 'contener' | 'cubrir'; igual en todos los meses). Operación
+  `imagen.poner`. Se agrega con Insertar → Imagen o Agregar bloque → Imagen;
+  en el panel se sube (elegir, arrastrar o pegar con Ctrl+V), se describe y se
+  elige si se ve entera o llena el cuadro. El navegador la achica (lado mayor
+  2000 px) y la pasa a WebP (`subirImagen.ts`); se guarda en la tabla
+  `imagenes` (base64) con `POST /api/imagenes` (revisa los bytes: PNG, JPEG o
+  WebP; hasta 3 MB) y se sirve en `GET /api/imagenes/{id}` (con la clave del
+  sitio, caché inmutable). Nunca se borran: el historial y las diapositivas
+  quitadas pueden seguir usándolas. Copiar y pegar diapositivas conserva la
+  imagen (el id sirve en cualquier presentación). Al ver y en el PDF, un
+  bloque sin imagen no se ve. Las imágenes EMF de PowerPoint no las abre un
+  navegador: hay que pasarlas a PNG.
+- **Fondo de marca**: `Diapositiva.fondo` acepta `'degradado'` además de
+  #RRGGBB. En portada y cierre se ve como las del PowerPoint de Presente
+  (`DeMarca`): degradado magenta diagonal (`--vp-degradado-diagonal`), arcos
+  claros de adorno, título y logo blancos centrados. En el panel es la
+  primera muestra de "Fondo de la diapositiva".
+- **Filas de totales** en tablas: una fila cuyo primer valor empieza con
+  "Total", "Totales" o "Gran total" va en negrita con una línea arriba, y sin
+  "—" en las celdas vacías (`esFilaTotal`).
+- **Archivo de la presentación** (`src/lib/paquete.ts`): Más → "Copia
+  completa (.json)" descarga la presentación con sus imágenes
+  (`GET /api/presentaciones/[id]/paquete`); Inicio → "Importar presentación"
+  lo trae (sube cada imagen de nuevo y cambia los ids) y también acepta el JSON
+  de la presentación original y copias sin imágenes. Sirve para pasar una
+  presentación entre sitios y para traer una preparada aparte **sin que sus
+  datos pasen por el repositorio**, que es público.
+- Otros: al insertar en una diapositiva llena ya no se aplasta un bloque (si
+  quedaría con menos de la mitad o de 6 filas, el nuevo va encima, al centro);
+  las cifras en columna no se salen por arriba (`justify-center-safe`).
+
+### El Presupuesto 2027
+
+Tiene datos internos (presupuesto de colocación, cifras de Kiowa), así que
+**no está en el repositorio**: se armó fuera (con un script local que no se
+sube) como archivo para importar, y Tania lo importa en el sitio. 8
+diapositivas: portada con degradado; presupuesto de colocación y servicio de
+crédito (dos tablas editables en millones, con fila de total, y tres cifras
+destacadas); apuestas 2027 (oportunidad, dónde vamos a jugar, colocación
+digital y cinco tarjetas de cómo vamos a ganar); modelo BNPL (beneficios en
+tarjetas, diferencial e imagen del proceso); competidores (logos, cifras de
+alcance y tabla editable de resultados financieros); Kiowa by IDEAR (tres
+grupos de cifras); y dos cierres con degradado. Las imágenes con cifras de
+Addi y Sistecrédito del PowerPoint se pasaron a cifras editables; los logos y
+el diagrama del proceso BNPL van como imágenes.
+
+### Cómo se comprobó
+
+- `pruebas/imagenes.prueba.ts`: bloque de imagen (poner, deshacer, ids
+  válidos, copiar y pegar), tipos por bytes, guardar y leer en la base,
+  archivo de la presentación, fondo degradado, filas de totales y el lugar al
+  insertar.
+- En local: importar el archivo, ver las 8 diapositivas, subir una imagen
+  desde el panel, descargar la copia completa (trae las 3 imágenes) y el PDF
+  (imágenes y degradados se ven).
 
 ## Excel: subir y descargar (2026-12-11)
 

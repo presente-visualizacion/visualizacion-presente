@@ -269,7 +269,22 @@ export interface BloqueTarjetas extends BaseBloque {
   tarjetas: PorPeriodo<Tarjeta[]>;
 }
 
-export type Bloque = BloqueGrafico | BloqueTabla | BloqueTexto | BloqueCifras | BloqueTarjetas;
+/**
+ * Imagen subida a la herramienta (2026-12-16): logos, diagramas, fotos. El
+ * archivo vive en la tabla `imagenes` y se sirve en /api/imagenes/{id}; el
+ * bloque solo guarda el id. Es la misma en todos los meses.
+ */
+export interface BloqueImagen extends BaseBloque {
+  tipo: 'imagen';
+  /** Id de la imagen ("img-…"); null mientras no se ha subido. */
+  imagen: string | null;
+  /** Texto que la describe (para lectores de pantalla y si no carga). */
+  alt?: string;
+  /** 'contener' (por defecto): se ve entera; 'cubrir': llena el cuadro y recorta. */
+  ajuste?: 'contener' | 'cubrir';
+}
+
+export type Bloque = BloqueGrafico | BloqueTabla | BloqueTexto | BloqueCifras | BloqueTarjetas | BloqueImagen;
 
 /**
  * Cómo se reparten los bloques en la diapositiva:
@@ -289,7 +304,10 @@ export interface Diapositiva {
   titulo: string;
   subtitulo?: string;
   disposicion?: Disposicion;
-  /** Color de fondo de la diapositiva (#RRGGBB). Si falta, blanco. */
+  /**
+   * Color de fondo de la diapositiva (#RRGGBB), o 'degradado' para el
+   * degradado de la marca con letra y logo blancos (2026-12-16). Si falta, blanco.
+   */
   fondo?: string;
   /** Oculta: se salta al presentar y en el PDF, pero sigue en la presentación. */
   oculta?: boolean;

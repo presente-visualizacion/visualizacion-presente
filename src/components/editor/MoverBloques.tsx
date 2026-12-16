@@ -7,15 +7,15 @@
 // todo donde estaba. Ver "Mover bloques en la diapositiva" en PLAN.md.
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { ChartColumn, Hash, LayoutGrid, Pencil, Table2, Trash2, Type } from 'lucide-react';
+import { ChartColumn, Hash, Image as IconoImagen, LayoutGrid, Pencil, Table2, Trash2, Type } from 'lucide-react';
 import { COLUMNAS_LIBRE, FILAS_LIBRE, ubicacionArrastrada, type Bordes } from '@/lib/disposicion';
 import type { Operacion } from '@/lib/edicion/operaciones';
 import { lugaresLibres, opsQuitarBloque, opsUbicarBloque } from '@/lib/edicion/plantillas';
 import { MEDIO_X, MEDIO_Y } from '@/components/diapositivas/Diapositiva';
 import type { Bloque, Diapositiva, Presentacion, Ubicacion } from '@/lib/tipos';
 
-const NOMBRES: Record<Bloque['tipo'], string> = { grafico: 'Gráfico', tabla: 'Tabla', texto: 'Texto', cifras: 'Cifras', tarjetas: 'Tarjetas' };
-export const ICONOS_BLOQUE = { grafico: ChartColumn, tabla: Table2, texto: Type, cifras: Hash, tarjetas: LayoutGrid };
+const NOMBRES: Record<Bloque['tipo'], string> = { grafico: 'Gráfico', tabla: 'Tabla', texto: 'Texto', cifras: 'Cifras', tarjetas: 'Tarjetas', imagen: 'Imagen' };
+export const ICONOS_BLOQUE = { grafico: ChartColumn, tabla: Table2, texto: Type, cifras: Hash, tarjetas: LayoutGrid, imagen: IconoImagen };
 
 interface Caja { x: number; y: number; w: number; h: number }
 interface Arrastre {
@@ -238,7 +238,7 @@ export function MoverBloques({ presentacion, diapositiva, seleccionado, onSelecc
 
 /** Barra "Insertar" sobre la diapositiva. */
 export function BarraInsertar({ onInsertar }: { onInsertar: (tipo: Bloque['tipo']) => void }) {
-  const tipos: Bloque['tipo'][] = ['texto', 'grafico', 'tabla', 'cifras', 'tarjetas'];
+  const tipos: Bloque['tipo'][] = ['texto', 'grafico', 'tabla', 'cifras', 'tarjetas', 'imagen'];
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-[14px]">
       <span className="mr-1 font-semibold text-tinta">Insertar:</span>

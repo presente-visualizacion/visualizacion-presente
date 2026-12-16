@@ -73,7 +73,7 @@ export function diapositivaNueva(tipo: Diapositiva['tipo'], enUso: Set<string>):
   return { id, tipo, titulo: 'Título de la diapositiva', disposicion: 'una', bloques: [] };
 }
 
-export type TipoNuevo = 'grafico' | 'tabla' | 'texto' | 'cifras' | 'tarjetas';
+export type TipoNuevo = 'grafico' | 'tabla' | 'texto' | 'cifras' | 'tarjetas' | 'imagen';
 
 /**
  * Conjunto con columnas y tres filas de ejemplo, según lo que pide la forma.
@@ -117,6 +117,7 @@ export function bloqueNuevo(tipo: TipoNuevo, enUso: Set<string>, conjunto?: Conj
   if (tipo === 'texto') return { id, tipo, contenido: dato('Escribe aquí el texto.') };
   if (tipo === 'cifras') return { id, tipo, cifras: dato([{ etiqueta: 'Indicador', valor: '0' }]) };
   if (tipo === 'tarjetas') return { id, tipo, tarjetas: dato([{ titulo: 'Título', texto: 'Escribe aquí el texto.' }]) };
+  if (tipo === 'imagen') return { id, tipo, imagen: null };
   if (!conjunto) throw new Error('Un gráfico o una tabla necesita un conjunto de datos.');
   if (tipo === 'tabla') return { id, tipo, datos: conjunto.id };
   const eje = conjunto.columnas.find((c) => !esNumerica(c)) ?? conjunto.columnas[0];

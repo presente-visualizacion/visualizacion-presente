@@ -55,6 +55,10 @@ export const TOPES = {
 const id = z.string().min(1).max(80).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/, 'solo letras, números, guion, punto y guion bajo');
 const idPeriodo = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'debe tener la forma AAAA-MM');
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'debe ser un color como #D4145A');
+/** Fondo de diapositiva: un color o el degradado de la marca. */
+const fondoDiapositiva = z.union([color, z.literal('degradado')]);
+/** Id de una imagen subida (ver src/lib/imagenes.ts). */
+export const idImagen = z.string().regex(/^img-[a-z0-9]{10,40}$/, 'no es una imagen válida');
 const clave = z.string().min(1).max(80);
 
 const tema = z.strictObject({
@@ -229,6 +233,7 @@ const bloque = z.discriminatedUnion('tipo', [
   z.strictObject({ id, tipo: z.literal('texto'), ...marco, contenido: porPeriodo(texto) }),
   z.strictObject({ id, tipo: z.literal('cifras'), ...marco, cifras: porPeriodo(cifras) }),
   z.strictObject({ id, tipo: z.literal('tarjetas'), ...marco, tarjetas: porPeriodo(tarjetas) }),
+  z.strictObject({ id, tipo: z.literal('imagen'), ...marco, imagen: idImagen.nullable(), alt: z.string().max(TOPES.titulo).optional(), ajuste: z.enum(['contener', 'cubrir']).optional() }),
 ]) satisfies z.ZodType<Bloque>;
 
 const tipoDiapositiva = z.enum(['portada', 'contenido', 'cierre']);
@@ -241,7 +246,7 @@ const diapositiva = z.strictObject({
   titulo: z.string().max(TOPES.titulo),
   subtitulo: z.string().max(TOPES.titulo).optional(),
   disposicion: disposicion.optional(),
-  fondo: color.optional(),
+  fondo: fondoDiapositiva.optional(),
   oculta: z.boolean().optional(),
   letra: tamanoLetra.optional(),
   rejilla: z.literal('fina').optional(),
@@ -282,9 +287,13 @@ const operacion = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('bloque.aspecto'), bloque: id, fondo: fondo.nullable(), ubicacion: ubicacion.nullable() }),
   z.strictObject({ op: z.literal('bloque.colores'), bloque: id, fondo: color.nullable(), texto: color.nullable() }),
-  z.strictObject({ op: z.literal('diapositiva.fondo'), diapositiva: id, valor: color.nullable() }),
+  z.strictObject({ op: z.literal('diapositiva.fondo'), diapositiva: id, valor: fondoDiapositiva.nullable() }),
   z.strictObject({ op: z.literal('diapositiva.oculta'), diapositiva: id, valor: z.boolean() }),
   z.strictObject({ op: z.literal('bloque.letra'), bloque: id, valor: fuente.nullable() }),
+  z.strictObject({
+    op: z.literal('imagen.poner'), bloque: id,
+    valor: z.strictObject({ imagen: idImagen.nullable(), alt: z.string().max(TOPES.titulo).optional(), ajuste: z.enum(['contener', 'cubrir']).optional() }),
+  }),
   z.strictObject({ op: z.literal('bloque.tamano'), bloque: id, valor: tamanoLetra.nullable() }),
   z.strictObject({ op: z.literal('diapositiva.tamano'), diapositiva: id, valor: tamanoLetra.nullable() }),
   z.strictObject({ op: z.literal('guardada.poner'), guardada }),
@@ -462,6 +471,7 @@ export function revisarReferencias(p: Presentacion): string[] {
             for (const k of columnasDeFuente(c.desde)) if (!columnas.has(k)) errores.push(`${donde}: la cifra "${c.etiqueta}" usa la columna "${k}", que no existe en "${conj.id}".`);
           }
         }
+        if (b.tipo === 'imagen') continue;
         const dato = b.tipo === 'texto' ? b.contenido : b.tipo === 'cifras' ? b.cifras : b.tarjetas;
         if (dato.porPeriodo && dato.valor !== undefined) errores.push(`${donde}: es propio de cada mes pero trae un valor único.`);
         if (!dato.porPeriodo && dato.valores) errores.push(`${donde}: es igual en todos los meses pero trae valores por mes.`);

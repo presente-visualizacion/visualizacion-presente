@@ -172,6 +172,18 @@ export function almacenBd(obtenerMotor: () => Promise<Motor>, opciones: Opciones
       return fila ? Number(fila.revision) : null;
     },
 
+    async guardarImagen(id, tipo, bytes) {
+      await (await motor()).consultar(
+        `insert into imagenes (id, tipo, datos, bytes) values ($1, $2, $3, $4) on conflict (id) do nothing`,
+        [id, tipo, Buffer.from(bytes).toString('base64'), bytes.length],
+      );
+    },
+
+    async obtenerImagen(id) {
+      const [fila] = await (await motor()).consultar<{ tipo: string; datos: string }>(`select tipo, datos from imagenes where id = $1`, [id]);
+      return fila ? { tipo: fila.tipo, bytes: new Uint8Array(Buffer.from(fila.datos, 'base64')) } : null;
+    },
+
     async presencia(id, sesion, salir = false) {
       const m = await motor();
       if (salir) {

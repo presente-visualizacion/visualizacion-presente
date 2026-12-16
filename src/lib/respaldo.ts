@@ -28,6 +28,7 @@ const NOMBRES_BLOQUE: Record<Bloque['tipo'], string> = {
   texto: 'Texto',
   cifras: 'Cifras',
   tarjetas: 'Tarjetas',
+  imagen: 'Imagen',
 };
 
 const NOMBRES_DIAPOSITIVA = { portada: 'Portada', contenido: 'Contenido', cierre: 'Cierre' } as const;

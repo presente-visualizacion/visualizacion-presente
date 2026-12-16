@@ -47,6 +47,7 @@ export type Operacion =
   /** Color de fondo y de letra propios del bloque; null quita cada uno. */
   | { op: 'bloque.colores'; bloque: string; fondo: string | null; texto: string | null }
   /** Color de fondo de la diapositiva; null la deja en blanco. */
+  /** Color (#RRGGBB) o 'degradado' (el de la marca); null: blanco. */
   | { op: 'diapositiva.fondo'; diapositiva: string; valor: string | null }
   /** Ocultar la diapositiva al presentar y en el PDF (sin quitarla). */
   | { op: 'diapositiva.oculta'; diapositiva: string; valor: boolean }
@@ -54,6 +55,8 @@ export type Operacion =
   | { op: 'bloque.letra'; bloque: string; valor: string | null }
   /** Tamaño de la letra del bloque en % (null: el de la presentación). */
   | { op: 'bloque.tamano'; bloque: string; valor: number | null }
+  /** La imagen de un bloque de imagen, su descripción y cómo llena el cuadro. */
+  | { op: 'imagen.poner'; bloque: string; valor: { imagen: string | null; alt?: string; ajuste?: 'contener' | 'cubrir' } }
   /** Tamaño del título y subtítulo de la diapositiva en % (null: el de la presentación). */
   | { op: 'diapositiva.tamano'; diapositiva: string; valor: number | null }
   /** Guarda (o reemplaza) una diapositiva quitada, arriba de la lista. */
@@ -434,6 +437,18 @@ export function aplicar(p: Presentacion, op: Operacion): Presentacion {
     case 'bloque.tamano':
       return conBloque(p, op.bloque, ({ letra: _letra, ...b }) => (op.valor && op.valor !== 100 ? { ...b, letra: op.valor } : b) as Bloque);
 
+    case 'imagen.poner':
+      return conBloque(p, op.bloque, (b) => {
+        if (b.tipo !== 'imagen') return b;
+        const { alt: _a, ajuste: _j, ...resto } = b;
+        return {
+          ...resto,
+          imagen: op.valor.imagen,
+          ...(op.valor.alt ? { alt: op.valor.alt } : {}),
+          ...(op.valor.ajuste && op.valor.ajuste !== 'contener' ? { ajuste: op.valor.ajuste } : {}),
+        };
+      });
+
     case 'diapositiva.tamano':
       return conDiapositiva(p, op.diapositiva, ({ letra: _letra, ...d }) => (op.valor && op.valor !== 100 ? { ...d, letra: op.valor } : d));
 
@@ -718,6 +733,12 @@ export function inversa(p: Presentacion, op: Operacion): Operacion[] {
       return b ? [{ op: op.op, bloque: b.id, valor: b.letra ?? null }] : [];
     }
 
+    case 'imagen.poner': {
+      const b = bloqueDe(p, op.bloque);
+      if (b?.tipo !== 'imagen') return [];
+      return [{ op: op.op, bloque: b.id, valor: { imagen: b.imagen, ...(b.alt ? { alt: b.alt } : {}), ...(b.ajuste ? { ajuste: b.ajuste } : {}) } }];
+    }
+
     case 'diapositiva.tamano': {
       const d = p.diapositivas.find((x) => x.id === op.diapositiva);
       return d ? [{ op: op.op, diapositiva: d.id, valor: d.letra ?? null }] : [];
@@ -921,6 +942,7 @@ export function claveDe(op: Operacion): string | null {
     case 'bloque.colores':
     case 'bloque.letra':
     case 'bloque.tamano':
+    case 'imagen.poner':
       return `${op.op}|${op.bloque}`;
     case 'diapositiva.fondo':
     case 'diapositiva.oculta':

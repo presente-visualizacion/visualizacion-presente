@@ -103,6 +103,8 @@ export function opsPegarDiapositiva(
         return { ...base, contenido: porMes(base.contenido) };
       case 'tarjetas':
         return { ...base, tarjetas: porMes(base.tarjetas) };
+      case 'imagen':
+        return base;
       case 'cifras': {
         const cifras = porMes(base.cifras);
         return {

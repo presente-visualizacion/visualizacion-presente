@@ -69,9 +69,9 @@ export function MenuMas({ id, periodo, numero, historial }: Props) {
             <FileSpreadsheet size={19} className="mt-0.5 shrink-0 text-tinta-suave" aria-hidden />
             <span><span className="block font-semibold">Excel con todos los meses</span><span className="block text-sm text-tinta-suave">Respaldo de todos los datos, con textos y cifras</span></span>
           </a>
-          <a role="menuitem" href={`/api/presentaciones/${ruta}?descargar=1`} download onClick={cerrar} className={clase}>
+          <a role="menuitem" href={`/api/presentaciones/${ruta}/paquete`} download onClick={cerrar} className={clase}>
             <FileJson size={19} className="mt-0.5 shrink-0 text-tinta-suave" aria-hidden />
-            <span><span className="block font-semibold">Copia completa (.json)</span><span className="block text-sm text-tinta-suave">Para volver a importarla tal cual desde el inicio</span></span>
+            <span><span className="block font-semibold">Copia completa (.json)</span><span className="block text-sm text-tinta-suave">Todo, con imágenes, para importarla desde el inicio (aquí o en otro sitio)</span></span>
           </a>
           {historial && (
             <>

@@ -58,11 +58,43 @@ function fondoDe(d: TipoDiapositiva): { className: string; style?: React.CSSProp
   const oscuro = esOscuro(d.fondo);
   return {
     className: oscuro ? 'vp-color-texto' : '',
-    style: { background: d.fondo, ...(oscuro ? { '--vp-texto': '#FFFFFF' } : {}) } as React.CSSProperties,
+    style: { background: d.fondo === 'degradado' ? 'var(--vp-degradado-diagonal)' : d.fondo, ...(oscuro ? { '--vp-texto': '#FFFFFF' } : {}) } as React.CSSProperties,
   };
 }
 
-function Portada({ presentacion, diapositiva, periodo }: Props) {
+/**
+ * Portada y cierre con el degradado de la marca (2026-12-16), como las del
+ * PowerPoint de Presente: todo el fondo magenta, logo y letra blancos, centrados.
+ */
+function DeMarca({ diapositiva, periodo, cierre }: Props & { cierre: boolean }) {
+  const fondo = fondoDe(diapositiva);
+  const logo = (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/logo-presente-blanco.png" alt="Presente Fondo de Empleados" className={cierre ? 'mt-[56px] w-[300px]' : 'mb-[64px] w-[420px]'} />
+  );
+  return (
+    <div className={`relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-[96px] text-center ${fondo.className}`} style={fondo.style}>
+      <AnillosMarca />
+      {!cierre && logo}
+      <h1 className="relative text-[length:calc(78px*var(--vp-letra-titulo,1))] font-bold leading-[1.04] tracking-[-0.03em] text-white"><ConNegritas texto={conMes(diapositiva.titulo, periodo)} /></h1>
+      {diapositiva.subtitulo && <p className="relative mt-[22px] text-[length:calc(32px*var(--vp-letra-titulo,1))] font-medium text-white/85"><ConNegritas texto={conMes(diapositiva.subtitulo, periodo)} /></p>}
+      {cierre && logo}
+    </div>
+  );
+}
+
+/** Los arcos claros de las diapositivas de Presente, de adorno. */
+function AnillosMarca() {
+  return (
+    <svg aria-hidden viewBox="0 0 1280 720" className="pointer-events-none absolute inset-0 h-full w-full" preserveAspectRatio="none">
+      <circle cx="1180" cy="140" r="330" fill="none" stroke="rgba(255,255,255,0.13)" strokeWidth="46" />
+      <circle cx="90" cy="690" r="230" fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="34" />
+    </svg>
+  );
+}
+
+function Portada({ presentacion, diapositiva, periodo, numero }: Props) {
+  if (diapositiva.fondo === 'degradado') return <DeMarca presentacion={presentacion} diapositiva={diapositiva} periodo={periodo} numero={numero} cierre={false} />;
   const fondo = fondoDe(diapositiva);
   return (
     <div className={`flex h-full w-full ${fondo.className}`} style={fondo.style}>
@@ -75,7 +107,8 @@ function Portada({ presentacion, diapositiva, periodo }: Props) {
   );
 }
 
-function Cierre({ presentacion, diapositiva, periodo }: Props) {
+function Cierre({ presentacion, diapositiva, periodo, numero }: Props) {
+  if (diapositiva.fondo === 'degradado') return <DeMarca presentacion={presentacion} diapositiva={diapositiva} periodo={periodo} numero={numero} cierre />;
   const fondo = fondoDe(diapositiva);
   return (
     <div className={`flex h-full w-full ${fondo.className}`} style={fondo.style}>
