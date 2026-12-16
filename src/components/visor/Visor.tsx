@@ -475,6 +475,7 @@ export function Visor({ presentacion: inicial, revision, editable: puedeEditar, 
                     <MoverBloques
                       presentacion={presentacion}
                       diapositiva={diapositivas[indice]}
+                      periodo={periodo}
                       seleccionado={bloqueElegido}
                       onSeleccionar={setBloqueElegido}
                       cambiar={cambiar}

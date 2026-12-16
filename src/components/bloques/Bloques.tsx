@@ -12,7 +12,7 @@ import { ruta as rutaImagen } from '@/lib/imagenes';
 import { conMes } from '@/lib/periodos';
 import { armarTabla, type ColumnaVista, type TablaArmada } from '@/lib/tablas';
 import type {
-  Bloque, BloqueImagen, BloqueCifras, BloqueGrafico, BloqueTabla, BloqueTarjetas, BloqueTexto, Fila, IdPeriodo, Presentacion, Resaltado,
+  Bloque, BloqueFigura, BloqueImagen, BloqueCifras, BloqueGrafico, BloqueTabla, BloqueTarjetas, BloqueTexto, CuadrosBloque, Fila, IdPeriodo, Presentacion, Resaltado,
 } from '@/lib/tipos';
 import { SinDatos } from './SinDatos';
 
@@ -148,6 +148,74 @@ function VistaImagen({ bloque }: { bloque: BloqueImagen }) {
   );
 }
 
+/**
+ * Figura de adorno (2026-12-16): rectángulo o elipse de color (con texto al
+ * centro, si tiene), línea o flecha. Ocupa todo su lugar.
+ */
+function VistaFigura({ bloque, periodo }: { bloque: BloqueFigura; periodo: IdPeriodo }) {
+  const { forma, color, borde, texto } = bloque;
+  if (forma === 'linea' || forma === 'lineaVertical' || forma === 'flecha') {
+    const tinta = color ?? 'var(--vp-primario)';
+    const grosor = bloque.grosor ?? (forma === 'flecha' ? 4 : 2);
+    if (forma !== 'flecha') {
+      const vertical = forma === 'lineaVertical';
+      return (
+        <div className={`flex h-full w-full ${vertical ? 'justify-center' : 'items-center'}`}>
+          <div style={{ background: tinta, borderRadius: grosor, ...(vertical ? { width: grosor, height: '100%' } : { height: grosor, width: '100%' }) }} />
+        </div>
+      );
+    }
+    // Flecha: la línea y la punta (un triángulo), girada según la dirección.
+    const direccion = bloque.direccion ?? 'derecha';
+    const vertical = direccion === 'arriba' || direccion === 'abajo';
+    const punta = grosor * 3 + 6;
+    const lado = `${punta * 0.6}px solid transparent`;
+    const triangulo: React.CSSProperties = {
+      derecha: { borderTop: lado, borderBottom: lado, borderLeft: `${punta}px solid ${tinta}` },
+      izquierda: { borderTop: lado, borderBottom: lado, borderRight: `${punta}px solid ${tinta}` },
+      abajo: { borderLeft: lado, borderRight: lado, borderTop: `${punta}px solid ${tinta}` },
+      arriba: { borderLeft: lado, borderRight: lado, borderBottom: `${punta}px solid ${tinta}` },
+    }[direccion];
+    const linea = <div style={{ flex: 1, background: tinta, ...(vertical ? { width: grosor } : { height: grosor }) }} />;
+    const cabeza = <div style={{ width: 0, height: 0, flexShrink: 0, ...triangulo }} />;
+    const alReves = direccion === 'izquierda' || direccion === 'arriba';
+    return (
+      <div className={`flex h-full w-full items-center justify-center ${vertical ? 'flex-col' : ''}`}>
+        {alReves ? cabeza : linea}
+        {alReves ? linea : cabeza}
+      </div>
+    );
+  }
+  const oscuro = color ? esOscuro(color) : false;
+  return (
+    <div
+      className="flex h-full w-full items-center justify-center overflow-hidden px-[16px] text-center"
+      style={{
+        background: color ?? 'transparent',
+        border: borde ? `${bloque.grosor ?? 2}px solid ${borde}` : undefined,
+        borderRadius: forma === 'elipse' ? '50%' : bloque.radio ?? 0,
+        color: bloque.colorTexto ?? (oscuro ? '#FFFFFF' : 'var(--vp-texto, #241A20)'),
+      }}
+    >
+      {texto && (
+        <p className="text-[length:calc(22px*var(--vp-letra,1))] font-semibold leading-[1.25]">
+          <ConNegritas texto={conMes(texto, periodo)} />
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Estilo de cada cuadro de cifras o tarjetas con "cada una en su cuadro". */
+function estiloCuadro(c: CuadrosBloque): React.CSSProperties {
+  return {
+    background: c.fondo ?? '#FFFFFF',
+    border: `1.5px solid ${c.borde ?? 'var(--color-linea)'}`,
+    borderRadius: c.radio ?? 12,
+    ...(c.fondo && esOscuro(c.fondo) ? { '--vp-texto': '#FFFFFF' } : {}),
+  } as React.CSSProperties;
+}
+
 /** true si el bloque no tiene nada que mostrar en ese mes. */
 export function vacioEnMes(bloque: Bloque, presentacion: Presentacion, periodo: IdPeriodo): boolean {
   switch (bloque.tipo) {
@@ -155,6 +223,7 @@ export function vacioEnMes(bloque: Bloque, presentacion: Presentacion, periodo: 
     case 'cifras': return !valorDe(bloque.cifras, periodo)?.length;
     case 'tarjetas': return !valorDe(bloque.tarjetas, periodo)?.length;
     case 'imagen': return !bloque.imagen;
+    case 'figura': return false;
     default: {
       const conjunto = conjuntoDe(presentacion, bloque.datos);
       return !conjunto || !filasDe(conjunto, periodo)?.length;
@@ -167,6 +236,8 @@ function VistaBloqueInterior({ bloque, ...contexto }: Contexto & { bloque: Bloqu
   // Fuera de la edición, un bloque sin nada en este mes no se ve (ni su
   // título, ni su nota, ni su fondo).
   if (!editando && vacioEnMes(bloque, contexto.presentacion, contexto.periodo)) return null;
+  // La figura es su propio dibujo: sin título, nota ni fondo de bloque.
+  if (bloque.tipo === 'figura') return <VistaFigura bloque={bloque} periodo={contexto.periodo} />;
   const contenido = (() => {
     switch (bloque.tipo) {
       case 'grafico': return <VistaGrafico bloque={bloque} {...contexto} />;
@@ -180,20 +251,28 @@ function VistaBloqueInterior({ bloque, ...contexto }: Contexto & { bloque: Bloqu
   const conMarco = !bloque.titulo && !bloque.nota ? contenido : (
     <div className="flex h-full min-h-0 flex-col">
       {bloque.titulo && (
-        <h3 className="mb-[12px] shrink-0 text-[length:calc(16px*var(--vp-letra,1))] font-bold uppercase tracking-[0.06em] text-primario">{conMes(bloque.titulo, contexto.periodo)}</h3>
+        <h3
+          className="mb-[12px] shrink-0 text-[length:calc(16px*var(--vp-letra,1))] font-bold uppercase tracking-[0.06em] text-primario"
+          style={bloque.estilo?.colorTitulo ? { color: bloque.estilo.colorTitulo } : undefined}
+        >
+          {conMes(bloque.titulo, contexto.periodo)}
+        </h3>
       )}
       <div className="min-h-0 flex-1">{contenido}</div>
       {bloque.nota && <p className="mt-[8px] shrink-0 text-[length:calc(13px*var(--vp-letra,1))] leading-[1.4] text-tinta-suave"><ConNegritas texto={conMes(bloque.nota, contexto.periodo)} /></p>}
     </div>
   );
   const { colorFondo } = bloque;
+  const borde = bloque.estilo?.borde;
   // Sobre un color oscuro, si no se eligió color de letra, va en blanco.
   const colorTexto = bloque.colorTexto ?? (colorFondo && esOscuro(colorFondo) ? '#FFFFFF' : undefined);
-  if (!bloque.fondo && !colorFondo && !colorTexto) return conMarco;
-  const relleno = colorFondo || bloque.fondo ? 'rounded-[14px] px-[22px] py-[12px]' : '';
+  if (!bloque.fondo && !colorFondo && !colorTexto && !borde) return conMarco;
+  const relleno = colorFondo || bloque.fondo || borde ? 'px-[22px] py-[12px]' : '';
   const clase = colorFondo ? '' : bloque.fondo ? CLASE_FONDO[bloque.fondo] : '';
   const estilo = {
+    ...(relleno ? { borderRadius: bloque.estilo?.radio ?? 14 } : {}),
     ...(colorFondo ? { background: colorFondo } : {}),
+    ...(borde ? { border: `${bloque.estilo?.grosor ?? 2}px solid ${borde}` } : {}),
     ...(colorTexto ? { '--vp-texto': colorTexto } : {}),
   } as React.CSSProperties;
   return <div className={`h-full min-h-0 ${relleno} ${clase} ${colorTexto ? 'vp-color-texto' : ''}`} style={estilo}>{conMarco}</div>;
@@ -426,34 +505,65 @@ function VistaCifras({ bloque, presentacion, periodo }: Contexto & { bloque: Blo
   if (vistas.every((v) => v.sinDato)) return <SinDatos periodo={periodo} />;
   // Una al lado de la otra si caben (al menos 190 px cada una); si no, una
   // debajo de la otra, como en el costado de una diapositiva.
+  const cuadros = bloque.estilo?.cuadros;
   const vertical = ancho > 0 && ancho / cifras.length < 190;
   // En una franja baja (disposición libre) el número se achica para caber.
   const base = vertical ? (alto > 0 && alto / cifras.length < 100 ? 30 : 36) : alto > 0 && alto < 95 ? 32 : 46;
   // Y que el número más largo quepa en una línea y en el alto: si no, se
   // salía de su caja y pisaba el bloque de abajo.
   const largo = Math.max(...vistas.map((v) => `${v.valor}${v.unidad ? ` ${v.unidad}` : ''}`.length), 1);
-  const anchoColumna = vertical ? ancho - 28 : ancho / cifras.length - 56;
+  const anchoColumna = vertical ? ancho - (cuadros ? 40 : 28) : ancho / cifras.length - 56;
   const conDetalle = vistas.some((v) => v.detalle);
-  const chica = !vertical && alto > 0 && alto < 130;
+  // Una debajo de la otra: lo que le toca a cada una del alto (con cuadros, más apretado).
+  const separacion = cuadros ? 12 : 18;
+  // (Solo con cuadros: sin ellos queda como siempre.)
+  const altoCada = cuadros && vertical && alto > 0 ? (alto - separacion * (cifras.length - 1)) / cifras.length : 0;
+  const chica = (!vertical && alto > 0 && alto < 130) || (vertical && altoCada > 0 && altoCada < 92);
+  const relleno = cuadros ? (chica ? 12 : 20) : 0;
   const porAncho = anchoColumna > 0 ? anchoColumna / (largo * 0.6) : base;
-  const porAlto = !vertical && alto > 0 ? (alto - (chica ? 20 : 26) - (conDetalle ? (chica ? 22 : 28) : 0)) / 1.12 : base;
+  const porAlto = !vertical && alto > 0
+    ? (alto - (chica ? 20 : 26) - (conDetalle ? (chica ? 22 : 28) : 0) - (cuadros ? 26 : 0)) / 1.12
+    // El alto se reparte entre todas; el detalle solo cuenta en las que lo tienen.
+    : altoCada > 0
+      ? (alto - separacion * (cifras.length - 1) - cifras.length * (relleno + (chica ? 21 : 24) + 4) - vistas.filter((v) => v.detalle).length * (chica ? 21 : 28)) / (cifras.length * 1.12)
+      : base;
+  // Cuadros muy bajos (muchas cifras en poco alto): la etiqueta a la
+  // izquierda y el número a la derecha, en una sola línea por cuadro.
+  const enLinea = altoCada > 0 && porAlto < 24;
+  // La unidad va a media letra: cuenta la mitad.
+  const largoEnLinea = Math.max(...vistas.map((v) => `${v.valor}`.length + (v.unidad ? (v.unidad.length + 1) / 2 : 0)), 1);
   // El tamaño elegido agranda o achica el número, sin que se salga de su caja.
-  const valorGrande = Math.round(Math.max(14, Math.min(base * escala, porAncho, porAlto)));
+  const valorGrande = enLinea
+    ? Math.round(Math.max(14, Math.min(base * escala, (altoCada - relleno) / 1.15, (anchoColumna * 0.55) / (largoEnLinea * 0.6))))
+    : Math.round(Math.max(14, Math.min(base * escala, porAncho, porAlto)));
 
   return (
     <div ref={caja} className="h-full">
       <dl
-        className={vertical ? 'flex h-full flex-col justify-center-safe gap-[18px] border-l border-linea-fuerte pl-[28px]' : 'grid divide-x divide-linea-fuerte'}
+        className={cuadros
+          ? (vertical ? 'flex h-full flex-col justify-center-safe gap-[12px] overflow-hidden' : 'grid h-full gap-[16px]')
+          : (vertical ? 'flex h-full flex-col justify-center-safe gap-[18px] border-l border-linea-fuerte pl-[28px]' : 'grid divide-x divide-linea-fuerte')}
         style={vertical ? undefined : { gridTemplateColumns: `repeat(${cifras.length}, minmax(0, 1fr))` }}
       >
         {vistas.map((cifra, i) => (
-          <div key={i} className={vertical ? '' : 'px-[28px] first:pl-0'}>
-            <dt className={`${chica ? 'text-[length:calc(15px*var(--vp-letra,1))]' : 'text-[length:calc(17px*var(--vp-letra,1))]'} text-tinta-suave`}>{cifra.etiqueta}</dt>
-            <dd className="mt-[4px] font-bold leading-[1.1] tracking-[-0.02em] text-tinta" style={{ fontSize: valorGrande }}>
+          // Con cuadros, cada cifra en el suyo (2026-12-16).
+          <div
+            key={i}
+            className={cuadros
+              ? `flex min-w-0 shrink-0 ${enLinea ? 'flex-row items-center justify-between gap-[12px]' : 'flex-col justify-center'} px-[20px] ${vertical ? (chica ? 'py-[6px]' : 'py-[10px]') : 'py-[12px]'} ${cuadros.fondo && esOscuro(cuadros.fondo) ? 'vp-color-texto' : ''}`
+              : vertical ? '' : 'px-[28px] first:pl-0'}
+            style={cuadros ? { ...estiloCuadro(cuadros), ...(enLinea ? { flex: 1, minHeight: 0 } : {}) } : undefined}
+            title={enLinea && cifra.detalle ? cifra.detalle : undefined}
+          >
+            <dt className={`${chica ? 'text-[length:calc(15px*var(--vp-letra,1))]' : 'text-[length:calc(17px*var(--vp-letra,1))]'} ${enLinea ? 'min-w-0 leading-[1.2]' : ''} text-tinta-suave`}>
+              {cifra.etiqueta}
+              {enLinea && cifra.detalle && <span className="block text-[0.82em] opacity-80">{cifra.detalle}</span>}
+            </dt>
+            <dd className={`${enLinea ? 'shrink-0 whitespace-nowrap' : 'mt-[4px]'} font-bold leading-[1.1] tracking-[-0.02em] text-tinta`} style={{ fontSize: valorGrande }}>
               {cifra.valor}
               {cifra.unidad && <span className="ml-[0.25em] text-[0.5em] font-semibold tracking-normal text-tinta-suave">{cifra.unidad}</span>}
             </dd>
-            {cifra.detalle && <dd className={`${chica ? 'mt-[2px] text-[length:calc(14px*var(--vp-letra,1))]' : 'mt-[6px] text-[length:calc(16px*var(--vp-letra,1))]'} text-tinta-suave`}>{cifra.detalle}</dd>}
+            {cifra.detalle && !enLinea && <dd className={`${chica ? 'mt-[2px] text-[length:calc(14px*var(--vp-letra,1))]' : 'mt-[6px] text-[length:calc(16px*var(--vp-letra,1))]'} text-tinta-suave`}>{cifra.detalle}</dd>}
           </div>
         ))}
       </dl>
@@ -477,7 +587,11 @@ function VistaTarjetas({ bloque, periodo }: Contexto & { bloque: BloqueTarjetas 
     <div ref={caja} className={`h-full ${alMinimo ? 'overflow-auto' : 'overflow-hidden'}`} style={{ fontSize: tamano }}>
       <ul className="grid gap-[1.1em]" style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` }}>
         {tarjetas.map((t, i) => (
-          <li key={i} className="rounded-[12px] border border-linea bg-white px-[1.4em] py-[1.1em]">
+          <li
+            key={i}
+            className={`rounded-[12px] border border-linea bg-white px-[1.4em] py-[1.1em] ${bloque.estilo?.cuadros?.fondo && esOscuro(bloque.estilo.cuadros.fondo) ? 'vp-color-texto' : ''}`}
+            style={bloque.estilo?.cuadros ? estiloCuadro(bloque.estilo.cuadros) : undefined}
+          >
             {t.titulo && <p className="text-[1.24em] font-bold leading-[1.25] text-tinta"><ConNegritas texto={conMes(t.titulo, periodo)} /></p>}
             {t.texto && <p className={`${t.titulo ? 'mt-[0.45em]' : ''} whitespace-pre-line leading-[1.5] text-tinta-suave`}><ConNegritas texto={conMes(t.texto, periodo)} /></p>}
           </li>

@@ -43,6 +43,7 @@ export function opsVaciarBloque(p: Presentacion, bloque: Bloque, periodo: IdPeri
       return v?.length ? [{ op: 'tarjetas.valor', bloque: bloque.id, periodo: bloque.tarjetas.porPeriodo ? periodo : null, valor: tarjetasEnBlanco(v) }] : [];
     }
     case 'imagen':
+    case 'figura':
       return [];
     default:
       return opsVaciarConjunto(p, bloque.datos, periodo);

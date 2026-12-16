@@ -5,7 +5,7 @@
 // existe).
 
 import { useState } from 'react';
-import { ChartColumn, Hash, Image as IconoImagen, LayoutGrid, Plus, Table2, Type } from 'lucide-react';
+import { ChartColumn, Hash, Image as IconoImagen, LayoutGrid, Plus, Shapes, Table2, Type } from 'lucide-react';
 import type { Operacion } from '@/lib/edicion/operaciones';
 import { opsAgregarBloque, type TipoNuevo } from '@/lib/edicion/plantillas';
 import { TOPES } from '@/lib/edicion/validar';
@@ -19,6 +19,7 @@ const TIPOS: { tipo: TipoNuevo; nombre: string; icono: typeof Type }[] = [
   { tipo: 'cifras', nombre: 'Cifras', icono: Hash },
   { tipo: 'tarjetas', nombre: 'Tarjetas', icono: LayoutGrid },
   { tipo: 'imagen', nombre: 'Imagen', icono: IconoImagen },
+  { tipo: 'figura', nombre: 'Figura', icono: Shapes },
 ];
 
 interface Props {
@@ -75,7 +76,7 @@ export function AgregarBloque({ presentacion, diapositiva, periodo, cambiar, onD
             key={t}
             type="button"
             aria-pressed={tipo === t}
-            onClick={() => (t === 'texto' || t === 'cifras' || t === 'tarjetas' || t === 'imagen' ? agregar(t, 'nuevo') : setTipo(t))}
+            onClick={() => (t === 'texto' || t === 'cifras' || t === 'tarjetas' || t === 'imagen' || t === 'figura' ? agregar(t, 'nuevo') : setTipo(t))}
             className={`flex flex-col items-center gap-1 rounded-lg border px-1 py-2 text-[13px] ${tipo === t ? 'border-primario bg-tinte font-semibold text-tinta' : 'border-linea-fuerte text-tinta-suave hover:bg-fondo-app hover:text-tinta'}`}
           >
             <Icono size={20} aria-hidden /> {nombre}

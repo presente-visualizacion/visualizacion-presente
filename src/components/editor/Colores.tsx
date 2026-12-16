@@ -34,7 +34,9 @@ export function ElegirColor({ etiqueta, valor, opciones, onCambiar, ninguno = 'N
   ninguno?: string;
   nota?: React.ReactNode;
 }) {
-  const propio = valor !== null && valor !== 'degradado' && !opciones.some((o) => o.color.toUpperCase() === valor.toUpperCase());
+  // 'degradado' (el de la marca) y 'ninguna' (sin color) son muestras especiales.
+  const especial = (c: string) => c === 'degradado' || c === 'ninguna';
+  const propio = valor !== null && !especial(valor) && !opciones.some((o) => o.color.toUpperCase() === valor.toUpperCase());
   return (
     <div>
       <p className="mb-1 text-sm font-semibold text-tinta">{etiqueta}</p>
@@ -60,9 +62,13 @@ export function ElegirColor({ etiqueta, valor, opciones, onCambiar, ninguno = 'N
               title={o.nombre}
               onClick={() => onCambiar(o.color)}
               className={`flex h-8 w-8 items-center justify-center rounded-full border ${elegido ? 'ring-2 ring-primario ring-offset-1' : ''} border-linea-fuerte`}
-              style={{ background: o.color === 'degradado' ? 'var(--vp-degradado-diagonal)' : o.color }}
+              style={{
+                background: o.color === 'degradado' ? 'var(--vp-degradado-diagonal)'
+                  : o.color === 'ninguna' ? 'linear-gradient(135deg, #FFFFFF 45%, #B42318 45%, #B42318 55%, #FFFFFF 55%)'
+                    : o.color,
+              }}
             >
-              {elegido && <Check size={15} className={o.color !== 'degradado' && (o.color === '#FFFFFF' || o.color.startsWith('#F')) ? 'text-tinta' : 'text-white'} aria-hidden />}
+              {elegido && <Check size={15} className={o.color === 'ninguna' || (o.color !== 'degradado' && (o.color === '#FFFFFF' || o.color.startsWith('#F'))) ? 'text-tinta' : 'text-white'} aria-hidden />}
             </button>
           );
         })}
@@ -74,7 +80,7 @@ export function ElegirColor({ etiqueta, valor, opciones, onCambiar, ninguno = 'N
           <span className="sr-only">Otro color</span>
           <input
             type="color"
-            value={valor && valor !== 'degradado' ? valor : '#D4145A'}
+            value={valor && !especial(valor) ? valor : '#D4145A'}
             onChange={(e) => onCambiar(e.target.value.toUpperCase())}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           />

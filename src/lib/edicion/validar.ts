@@ -9,9 +9,9 @@
 
 import { z } from 'zod';
 import type {
-  Bloque, BloqueGrafico, Cifra, Columna, ConjuntoDatos, Diapositiva, DiapositivaGuardada, Fila, OrigenExcel, Presentacion, SelectorFila, Tarjeta, Tema,
+  Bloque, BloqueGrafico, Cifra, Columna, ConjuntoDatos, Diapositiva, DiapositivaGuardada, Encabezado, EstiloBloque, Fila, OrigenExcel, Presentacion, SelectorFila, Tarjeta, Tema,
 } from '../tipos';
-import { cifrasDe, columnasDeFuente, type ConfigGrafico, type ConfigTabla, type Operacion } from './operaciones';
+import { cifrasDe, columnasDeFuente, type ConfigFigura, type ConfigGrafico, type ConfigTabla, type Operacion } from './operaciones';
 import { CLAVES_FUENTE } from '../fuentes';
 import { migrarPresentacion } from '../rejilla';
 
@@ -30,7 +30,8 @@ export const TOPES = {
   columnas: 40,
   periodos: 240,
   diapositivas: 200,
-  bloquesPorDiapositiva: 12,
+  /** 2026-12-16: antes 12; las figuras de adorno también cuentan. */
+  bloquesPorDiapositiva: 24,
   tarjetasPorBloque: 8,
   tarjetaTexto: 600,
   calculadasPorTabla: 12,
@@ -207,7 +208,25 @@ const fuente = z.enum(CLAVES_FUENTE);
 
 const tamanoLetra = z.number().int().min(TOPES.letraMinima).max(TOPES.letraMaxima);
 
+const estiloBloque = z.strictObject({
+  colorTitulo: color.optional(),
+  borde: color.optional(),
+  grosor: z.number().int().min(1).max(8).optional(),
+  radio: z.number().int().min(0).max(60).optional(),
+  cuadros: z.strictObject({
+    fondo: color.optional(),
+    borde: color.optional(),
+    radio: z.number().int().min(0).max(60).optional(),
+  }).optional(),
+}) satisfies z.ZodType<EstiloBloque>;
+
+const grupoBloque = z.string().regex(/^g-[a-z0-9]{4,20}$/, 'no es un grupo válido');
+
 const marco = {
+  estilo: estiloBloque.optional(),
+  grupo: grupoBloque.optional(),
+  fijo: z.boolean().optional(),
+  ocultoEn: z.array(idPeriodo).max(TOPES.periodos).optional(),
   fuente: fuente.optional(),
   letra: tamanoLetra.optional(),
   fondo: fondo.optional(),
@@ -221,9 +240,19 @@ const marco = {
 // colores, letra): eso lo conserva `aplicar`. Si llega (pestañas abiertas con
 // una versión anterior lo mandaban), se ignora en vez de descartar el cambio.
 const sinMarco = <T extends Record<string, unknown>>(v: T) => {
-  const { fuente: _f, letra: _l, fondo: _fo, colorFondo: _cf, colorTexto: _ct, ubicacion: _u, titulo: _t, nota: _n, ...resto } = v;
+  const { fuente: _f, letra: _l, fondo: _fo, colorFondo: _cf, colorTexto: _ct, ubicacion: _u, titulo: _t, nota: _n, estilo: _e, grupo: _g, fijo: _fi, ocultoEn: _o, ...resto } = v;
   return resto;
 };
+const camposFigura = {
+  forma: z.enum(['rectangulo', 'elipse', 'linea', 'lineaVertical', 'flecha']),
+  color: color.optional(),
+  borde: color.optional(),
+  grosor: z.number().int().min(1).max(24).optional(),
+  radio: z.number().int().min(0).max(200).optional(),
+  direccion: z.enum(['derecha', 'izquierda', 'arriba', 'abajo']).optional(),
+  texto: z.string().max(TOPES.titulo).optional(),
+};
+const configFigura = z.strictObject({ ...camposFigura, ...marco }).transform(sinMarco) satisfies z.ZodType<ConfigFigura, unknown>;
 const configGrafico = z.strictObject({ ...camposGrafico, ...marco }).transform(sinMarco) satisfies z.ZodType<ConfigGrafico, unknown>;
 const configTabla = z.strictObject({ ...camposTabla, ...marco }).transform(sinMarco) satisfies z.ZodType<ConfigTabla, unknown>;
 
@@ -234,7 +263,16 @@ const bloque = z.discriminatedUnion('tipo', [
   z.strictObject({ id, tipo: z.literal('cifras'), ...marco, cifras: porPeriodo(cifras) }),
   z.strictObject({ id, tipo: z.literal('tarjetas'), ...marco, tarjetas: porPeriodo(tarjetas) }),
   z.strictObject({ id, tipo: z.literal('imagen'), ...marco, imagen: idImagen.nullable(), alt: z.string().max(TOPES.titulo).optional(), ajuste: z.enum(['contener', 'cubrir']).optional() }),
+  z.strictObject({ id, tipo: z.literal('figura'), ...marco, ...camposFigura }),
 ]) satisfies z.ZodType<Bloque>;
+
+const encabezado = z.strictObject({
+  linea: z.union([color, z.literal('degradado'), z.literal('ninguna')]).optional(),
+  colorTitulo: color.optional(),
+  colorSubtitulo: color.optional(),
+  alto: z.number().int().min(40).max(260).optional(),
+  libre: z.boolean().optional(),
+}) satisfies z.ZodType<Encabezado>;
 
 const tipoDiapositiva = z.enum(['portada', 'contenido', 'cierre']);
 export const DISPOSICIONES = ['una', 'columnas', 'filas', 'principal-lateral', 'cuadricula', 'libre'] as const;
@@ -250,6 +288,7 @@ const diapositiva = z.strictObject({
   oculta: z.boolean().optional(),
   letra: tamanoLetra.optional(),
   rejilla: z.literal('fina').optional(),
+  encabezado: encabezado.optional(),
   bloques: z.array(bloque).max(TOPES.bloquesPorDiapositiva),
 }) satisfies z.ZodType<Diapositiva>;
 
@@ -296,6 +335,12 @@ const operacion = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('bloque.tamano'), bloque: id, valor: tamanoLetra.nullable() }),
   z.strictObject({ op: z.literal('diapositiva.tamano'), diapositiva: id, valor: tamanoLetra.nullable() }),
+  z.strictObject({ op: z.literal('diapositiva.encabezado'), diapositiva: id, valor: encabezado.nullable() }),
+  z.strictObject({ op: z.literal('bloque.estilo'), bloque: id, valor: estiloBloque.nullable() }),
+  z.strictObject({ op: z.literal('bloque.grupo'), bloque: id, valor: grupoBloque.nullable() }),
+  z.strictObject({ op: z.literal('bloque.fijo'), bloque: id, valor: z.boolean() }),
+  z.strictObject({ op: z.literal('bloque.meses'), bloque: id, ocultoEn: z.array(idPeriodo).max(TOPES.periodos).nullable() }),
+  z.strictObject({ op: z.literal('figura.config'), bloque: id, valor: configFigura }),
   z.strictObject({ op: z.literal('guardada.poner'), guardada }),
   z.strictObject({ op: z.literal('guardada.quitar'), diapositiva: id }),
   z.strictObject({
@@ -471,7 +516,8 @@ export function revisarReferencias(p: Presentacion): string[] {
             for (const k of columnasDeFuente(c.desde)) if (!columnas.has(k)) errores.push(`${donde}: la cifra "${c.etiqueta}" usa la columna "${k}", que no existe en "${conj.id}".`);
           }
         }
-        if (b.tipo === 'imagen') continue;
+        for (const m of fueraDeLista(b.ocultoEn)) errores.push(`${donde}: está quitado del mes "${m}", que no está en la presentación.`);
+        if (b.tipo === 'imagen' || b.tipo === 'figura') continue;
         const dato = b.tipo === 'texto' ? b.contenido : b.tipo === 'cifras' ? b.cifras : b.tarjetas;
         if (dato.porPeriodo && dato.valor !== undefined) errores.push(`${donde}: es propio de cada mes pero trae un valor único.`);
         if (!dato.porPeriodo && dato.valores) errores.push(`${donde}: es igual en todos los meses pero trae valores por mes.`);

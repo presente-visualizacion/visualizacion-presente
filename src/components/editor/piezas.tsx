@@ -236,3 +236,40 @@ export function BotonConfirmar({ etiqueta, pregunta, confirmar, onConfirmar, ina
     </button>
   );
 }
+
+/** Un valor en px con una barra para deslizar; "Restablecer" vuelve al de siempre (null). */
+export function Deslizador({ etiqueta, valor, porDefecto, minimo, maximo, paso = 1, unidad = 'px', onCambiar, nota }: {
+  etiqueta: string;
+  valor: number | null;
+  porDefecto: number;
+  minimo: number;
+  maximo: number;
+  paso?: number;
+  unidad?: string;
+  onCambiar: (valor: number | null) => void;
+  nota?: React.ReactNode;
+}) {
+  const actual = valor ?? porDefecto;
+  return (
+    <div>
+      <div className="mb-1 flex items-center gap-2">
+        <span className="text-sm font-semibold text-tinta">{etiqueta}</span>
+        <output className="ml-auto text-[13px] tabular-nums text-tinta-suave">{actual} {unidad}</output>
+        {valor !== null && (
+          <button type="button" className="text-[12px] font-semibold text-primario hover:underline" onClick={() => onCambiar(null)}>Restablecer</button>
+        )}
+      </div>
+      <input
+        type="range"
+        aria-label={etiqueta}
+        min={minimo}
+        max={maximo}
+        step={paso}
+        value={actual}
+        onChange={(e) => onCambiar(Number(e.target.value))}
+        className="w-full accent-[var(--color-primario)]"
+      />
+      {nota && <p className="mt-0.5 text-[13px] leading-snug text-tinta-suave">{nota}</p>}
+    </div>
+  );
+}

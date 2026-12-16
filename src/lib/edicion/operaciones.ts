@@ -17,17 +17,19 @@
 import { interpretarNumero, numeroEditable } from '../formato';
 import { marcadaFina, migrarDiapositiva } from '../rejilla';
 import type {
-  Bloque, BloqueGrafico, BloqueTabla, Cifra, Columna, ConjuntoDatos, Diapositiva, DiapositivaGuardada, Disposicion, Fila, IdPeriodo,
-  FondoBloque, OrigenExcel, PorPeriodo, Presentacion, SelectorFila, Tarjeta, Tema, TipoColumna, Ubicacion,
+  Bloque, BloqueFigura, BloqueGrafico, BloqueTabla, Cifra, Columna, ConjuntoDatos, Diapositiva, DiapositivaGuardada, Disposicion, Encabezado,
+  EstiloBloque, Fila, FondoBloque, IdPeriodo, OrigenExcel, PorPeriodo, Presentacion, SelectorFila, Tarjeta, Tema, TipoColumna, Ubicacion,
 } from '../tipos';
 
 /**
  * El título y la nota van por `bloque.marco`, y el fondo y la ubicación por
  * `bloque.aspecto`; no por la configuración del gráfico o la tabla.
  */
-type Marco = 'id' | 'tipo' | 'titulo' | 'nota' | 'fondo' | 'ubicacion' | 'colorFondo' | 'colorTexto' | 'fuente' | 'letra';
+type Marco = 'id' | 'tipo' | 'titulo' | 'nota' | 'fondo' | 'ubicacion' | 'colorFondo' | 'colorTexto' | 'fuente' | 'letra' | 'estilo' | 'grupo' | 'fijo' | 'ocultoEn';
 export type ConfigGrafico = Omit<BloqueGrafico, Marco>;
 export type ConfigTabla = Omit<BloqueTabla, Marco>;
+/** Lo propio de una figura (forma, colores, texto), sin el marco. */
+export type ConfigFigura = Omit<BloqueFigura, Marco>;
 
 export type Operacion =
   | { op: 'presentacion.nombre'; valor: string }
@@ -59,6 +61,19 @@ export type Operacion =
   | { op: 'imagen.poner'; bloque: string; valor: { imagen: string | null; alt?: string; ajuste?: 'contener' | 'cubrir' } }
   /** Tamaño del título y subtítulo de la diapositiva en % (null: el de la presentación). */
   | { op: 'diapositiva.tamano'; diapositiva: string; valor: number | null }
+  // --- 2026-12-16: estilo, figuras, grupos y bloques quitados de algunos meses.
+  /** Línea, colores, alto y espacio de la zona del título; null: lo de siempre. */
+  | { op: 'diapositiva.encabezado'; diapositiva: string; valor: Encabezado | null }
+  /** Borde, esquinas, color del título y cuadros del bloque; null: sin nada de eso. */
+  | { op: 'bloque.estilo'; bloque: string; valor: EstiloBloque | null }
+  /** Grupo del bloque (se elige y se mueve con los demás del grupo); null lo saca. */
+  | { op: 'bloque.grupo'; bloque: string; valor: string | null }
+  /** Fijo: no se mueve al arrastrar. */
+  | { op: 'bloque.fijo'; bloque: string; valor: boolean }
+  /** Meses en que el bloque no aparece; null: aparece en todos. */
+  | { op: 'bloque.meses'; bloque: string; ocultoEn: IdPeriodo[] | null }
+  /** Forma, colores y texto de una figura. */
+  | { op: 'figura.config'; bloque: string; valor: ConfigFigura }
   /** Guarda (o reemplaza) una diapositiva quitada, arriba de la lista. */
   | { op: 'guardada.poner'; guardada: DiapositivaGuardada }
   /** La saca de la lista de guardadas (al volver a ponerla o al borrarla para siempre). */
@@ -325,18 +340,28 @@ function marcarFina(p: Presentacion, cual: (d: Diapositiva) => boolean): Present
 
 /** La configuración de un gráfico sin su marco (lo que va en `grafico.config`). */
 export function configGraficoDe(b: BloqueGrafico): ConfigGrafico {
-  const { id: _id, tipo: _tipo, titulo: _t, nota: _n, fondo: _fo, ubicacion: _u, colorFondo: _cf, colorTexto: _ct, fuente: _f, letra: _l, ...config } = b;
+  const { id: _id, tipo: _tipo, titulo: _t, nota: _n, fondo: _fo, ubicacion: _u, colorFondo: _cf, colorTexto: _ct, fuente: _f, letra: _l, estilo: _e, grupo: _g, fijo: _fi, ocultoEn: _o, ...config } = b;
+  return config;
+}
+
+/** Lo propio de una figura, sin su marco (lo que va en `figura.config`). */
+export function configFiguraDe(b: BloqueFigura): ConfigFigura {
+  const { id: _id, tipo: _tipo, titulo: _t, nota: _n, fondo: _fo, ubicacion: _u, colorFondo: _cf, colorTexto: _ct, fuente: _f, letra: _l, estilo: _e, grupo: _g, fijo: _fi, ocultoEn: _o, ...config } = b;
   return config;
 }
 
 /** La configuración de una tabla sin su marco (lo que va en `tabla.config`). */
 export function configTablaDe(b: BloqueTabla): ConfigTabla {
-  const { id: _id, tipo: _tipo, titulo: _t, nota: _n, fondo: _fo, ubicacion: _u, colorFondo: _cf, colorTexto: _ct, fuente: _f, letra: _l, ...config } = b;
+  const { id: _id, tipo: _tipo, titulo: _t, nota: _n, fondo: _fo, ubicacion: _u, colorFondo: _cf, colorTexto: _ct, fuente: _f, letra: _l, estilo: _e, grupo: _g, fijo: _fi, ocultoEn: _o, ...config } = b;
   return config;
 }
 
-function marcoDe(b: Bloque): Pick<Bloque, 'titulo' | 'nota' | 'fondo' | 'ubicacion' | 'colorFondo' | 'colorTexto' | 'fuente' | 'letra'> {
+function marcoDe(b: Bloque): Pick<Bloque, 'titulo' | 'nota' | 'fondo' | 'ubicacion' | 'colorFondo' | 'colorTexto' | 'fuente' | 'letra' | 'estilo' | 'grupo' | 'fijo' | 'ocultoEn'> {
   return {
+    ...(b.estilo ? { estilo: b.estilo } : {}),
+    ...(b.grupo ? { grupo: b.grupo } : {}),
+    ...(b.fijo ? { fijo: true } : {}),
+    ...(b.ocultoEn?.length ? { ocultoEn: b.ocultoEn } : {}),
     ...(b.fuente ? { fuente: b.fuente } : {}),
     ...(b.letra ? { letra: b.letra } : {}),
     ...(b.colorFondo ? { colorFondo: b.colorFondo } : {}),
@@ -452,6 +477,30 @@ export function aplicar(p: Presentacion, op: Operacion): Presentacion {
     case 'diapositiva.tamano':
       return conDiapositiva(p, op.diapositiva, ({ letra: _letra, ...d }) => (op.valor && op.valor !== 100 ? { ...d, letra: op.valor } : d));
 
+    case 'diapositiva.encabezado':
+      return conDiapositiva(p, op.diapositiva, ({ encabezado: _e, ...d }) => (op.valor && Object.keys(op.valor).length ? { ...d, encabezado: { ...op.valor } } : d));
+
+    case 'bloque.estilo':
+      return conBloque(p, op.bloque, ({ estilo: _e, ...b }) => (op.valor && Object.keys(op.valor).length ? { ...b, estilo: structuredClone(op.valor) } : b) as Bloque);
+
+    case 'bloque.grupo':
+      return conBloque(p, op.bloque, ({ grupo: _g, ...b }) => (op.valor ? { ...b, grupo: op.valor } : b) as Bloque);
+
+    case 'bloque.fijo':
+      return conBloque(p, op.bloque, ({ fijo: _f, ...b }) => (op.valor ? { ...b, fijo: true } : b) as Bloque);
+
+    case 'bloque.meses': {
+      // Solo meses de la presentación, sin repetir y en orden.
+      const meses = p.periodos.filter((m) => op.ocultoEn?.includes(m));
+      return conBloque(p, op.bloque, ({ ocultoEn: _o, ...b }) => (meses.length ? { ...b, ocultoEn: meses } : b) as Bloque);
+    }
+
+    case 'figura.config':
+      return conBloque(p, op.bloque, (b) => {
+        if (b.tipo !== 'figura') throw new OperacionNoAplicable(`El bloque "${op.bloque}" no es una figura.`);
+        return { ...op.valor, ...marcoDe(b), id: b.id, tipo: 'figura' };
+      });
+
     case 'guardada.poner': {
       const resto = (p.guardadas ?? []).filter((g) => g.diapositiva.id !== op.guardada.diapositiva.id);
       const g = structuredClone(op.guardada);
@@ -493,7 +542,10 @@ export function aplicar(p: Presentacion, op: Operacion): Presentacion {
         return conConjunto(p, op.destino.conjunto, (c) => cambiarModoConjunto(p, c, op.valor, op.periodo));
       }
       const id = op.destino.bloque;
-      return conBloque(p, id, (b) => {
+      return conBloque(p, id, (conMeses) => {
+        // Pasar a "igual en todos los meses" lo vuelve a mostrar en todos (2026-12-16).
+        const { ocultoEn: _o, ...sinMeses } = conMeses;
+        const b = (op.valor ? conMeses : sinMeses) as Bloque;
         if (b.tipo === 'texto') return { ...b, contenido: cambiarModo(p, b.contenido, op.valor, op.periodo) };
         if (b.tipo === 'cifras') return { ...b, cifras: cambiarModo(p, b.cifras, op.valor, op.periodo) };
         if (b.tipo === 'tarjetas') return { ...b, tarjetas: cambiarModo(p, b.tarjetas, op.valor, op.periodo) };
@@ -609,9 +661,11 @@ export function aplicar(p: Presentacion, op: Operacion): Presentacion {
         k,
         c.porPeriodo && c.filasPorPeriodo && Object.hasOwn(c.filasPorPeriodo, origen) ? { ...c, filasPorPeriodo: { ...c.filasPorPeriodo, [op.periodo]: c.filasPorPeriodo[origen] } } : c,
       ]));
+      // Lo quitado del mes que se copia, también queda quitado del nuevo.
+      const ocultar = (b: Bloque): Bloque => (b.ocultoEn?.includes(origen) ? { ...b, ocultoEn: periodos.filter((m) => b.ocultoEn!.includes(m) || m === op.periodo) } : b);
       const diapositivas = p.diapositivas.map((d) => ({
         ...d,
-        bloques: d.bloques.map((b): Bloque => conDatoDeBloque(b, copiar)),
+        bloques: d.bloques.map((b): Bloque => ocultar(conDatoDeBloque(b, copiar))),
       }));
       return { ...p, periodos, datos, diapositivas };
     }
@@ -625,9 +679,15 @@ export function aplicar(p: Presentacion, op: Operacion): Presentacion {
         k,
         c.filasPorPeriodo ? { ...c, filasPorPeriodo: sinClave(c.filasPorPeriodo, op.periodo) } : c,
       ]));
+      const sinMes = (b: Bloque): Bloque => {
+        if (!b.ocultoEn?.includes(op.periodo)) return b;
+        const { ocultoEn, ...resto } = b;
+        const quedan = ocultoEn.filter((m) => m !== op.periodo);
+        return (quedan.length ? { ...resto, ocultoEn: quedan } : resto) as Bloque;
+      };
       const diapositivas = p.diapositivas.map((d) => ({
         ...d,
-        bloques: d.bloques.map((b): Bloque => conDatoDeBloque(b, quitar)),
+        bloques: d.bloques.map((b): Bloque => sinMes(conDatoDeBloque(b, quitar))),
       }));
       return { ...p, periodos: p.periodos.filter((m) => m !== op.periodo), datos, diapositivas };
     }
@@ -744,6 +804,37 @@ export function inversa(p: Presentacion, op: Operacion): Operacion[] {
       return d ? [{ op: op.op, diapositiva: d.id, valor: d.letra ?? null }] : [];
     }
 
+    case 'diapositiva.encabezado': {
+      const d = p.diapositivas.find((x) => x.id === op.diapositiva);
+      return d ? [{ op: op.op, diapositiva: d.id, valor: d.encabezado ?? null }] : [];
+    }
+
+    case 'bloque.estilo': {
+      const b = bloqueDe(p, op.bloque);
+      return b ? [{ op: op.op, bloque: b.id, valor: b.estilo ?? null }] : [];
+    }
+
+    case 'bloque.grupo': {
+      const b = bloqueDe(p, op.bloque);
+      return b ? [{ op: op.op, bloque: b.id, valor: b.grupo ?? null }] : [];
+    }
+
+    case 'bloque.fijo': {
+      const b = bloqueDe(p, op.bloque);
+      return b ? [{ op: op.op, bloque: b.id, valor: Boolean(b.fijo) }] : [];
+    }
+
+    case 'bloque.meses': {
+      const b = bloqueDe(p, op.bloque);
+      return b ? [{ op: op.op, bloque: b.id, ocultoEn: b.ocultoEn ?? null }] : [];
+    }
+
+    case 'figura.config': {
+      const b = bloqueDe(p, op.bloque);
+      if (b?.tipo !== 'figura') return [];
+      return [{ op: op.op, bloque: op.bloque, valor: configFiguraDe(b) }];
+    }
+
     case 'guardada.poner': {
       const antes = p.guardadas?.find((g) => g.diapositiva.id === op.guardada.diapositiva.id);
       return antes ? [{ op: op.op, guardada: antes }] : [{ op: 'guardada.quitar', diapositiva: op.guardada.diapositiva.id }];
@@ -790,14 +881,16 @@ export function inversa(p: Presentacion, op: Operacion): Operacion[] {
       if (!b || !dato || dato.porPeriodo === op.valor) return [];
       const volver: Operacion = { op: 'porPeriodo', destino: op.destino, valor: dato.porPeriodo, periodo: op.periodo };
       if (!dato.porPeriodo) return [volver];
+      // Al pasar a "igual en todos" vuelve a aparecer en todos los meses: para deshacer, se vuelve a quitar.
+      const meses: Operacion[] = b.ocultoEn ? [{ op: 'bloque.meses', bloque: id, ocultoEn: b.ocultoEn }] : [];
       if (b.tipo === 'texto') {
-        return [volver, ...p.periodos.map((m): Operacion => ({ op: 'texto.contenido', bloque: id, periodo: m, valor: b.contenido.valores?.[m] ?? null }))];
+        return [volver, ...p.periodos.map((m): Operacion => ({ op: 'texto.contenido', bloque: id, periodo: m, valor: b.contenido.valores?.[m] ?? null })), ...meses];
       }
       if (b.tipo === 'cifras') {
-        return [volver, ...p.periodos.map((m): Operacion => ({ op: 'cifras.valor', bloque: id, periodo: m, valor: b.cifras.valores?.[m] ?? null }))];
+        return [volver, ...p.periodos.map((m): Operacion => ({ op: 'cifras.valor', bloque: id, periodo: m, valor: b.cifras.valores?.[m] ?? null })), ...meses];
       }
       if (b.tipo === 'tarjetas') {
-        return [volver, ...p.periodos.map((m): Operacion => ({ op: 'tarjetas.valor', bloque: id, periodo: m, valor: b.tarjetas.valores?.[m] ?? null }))];
+        return [volver, ...p.periodos.map((m): Operacion => ({ op: 'tarjetas.valor', bloque: id, periodo: m, valor: b.tarjetas.valores?.[m] ?? null })), ...meses];
       }
       return [];
     }
@@ -914,6 +1007,7 @@ export function inversa(p: Presentacion, op: Operacion): Operacion[] {
           if (b.tipo === 'tarjetas' && b.tarjetas.porPeriodo && b.tarjetas.valores?.[m] !== undefined) {
             vuelta.push({ op: 'tarjetas.valor', bloque: b.id, periodo: m, valor: b.tarjetas.valores[m] });
           }
+          if (b.ocultoEn?.includes(m)) vuelta.push({ op: 'bloque.meses', bloque: b.id, ocultoEn: b.ocultoEn });
         }
       }
       return vuelta;
@@ -943,10 +1037,16 @@ export function claveDe(op: Operacion): string | null {
     case 'bloque.letra':
     case 'bloque.tamano':
     case 'imagen.poner':
+    case 'bloque.estilo':
+    case 'bloque.grupo':
+    case 'bloque.fijo':
+    case 'bloque.meses':
+    case 'figura.config':
       return `${op.op}|${op.bloque}`;
     case 'diapositiva.fondo':
     case 'diapositiva.oculta':
     case 'diapositiva.tamano':
+    case 'diapositiva.encabezado':
       return `${op.op}|${op.diapositiva}`;
     case 'guardada.poner':
     case 'guardada.quitar':

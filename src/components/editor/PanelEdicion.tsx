@@ -5,12 +5,12 @@
 // presentación (meses y colores). Ver "Pantalla de edición" en PLAN.md (2A y 2B).
 
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, ChartColumn, Eye, EyeOff, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FileSpreadsheet, Hash, Image as IconoImagen, LayoutGrid, Plus, Table2, Trash2, Type, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChartColumn, Eye, EyeOff, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FileSpreadsheet, Group, Hash, Image as IconoImagen, LayoutGrid, Lock, Plus, Shapes, Table2, Trash2, Type, Undo2, X } from 'lucide-react';
 import { copiarDiapositiva, opsPegarDiapositiva } from '@/lib/edicion/portapapeles';
 import { usarPortapapeles } from './usarPortapapeles';
 import { conjuntoDe, filasDe } from '@/lib/datos';
 import type { Operacion } from '@/lib/edicion/operaciones';
-import { diapositivaNueva, idsEnUso, opsCambiarDisposicion, opsDuplicarBloque, opsDuplicarDiapositiva, opsQuitarBloque, opsQuitarDiapositiva } from '@/lib/edicion/plantillas';
+import { diapositivaNueva, idsEnUso, opsCambiarDisposicion, opsDuplicarBloque, opsDuplicarDiapositiva, opsQuitarDiapositiva } from '@/lib/edicion/plantillas';
 import { TOPES } from '@/lib/edicion/validar';
 import type { DestinoExcel } from '@/lib/excel/cargar';
 import { nombrePeriodo } from '@/lib/periodos';
@@ -18,9 +18,12 @@ import type { Bloque, Diapositiva, Disposicion, IdPeriodo, Presentacion } from '
 import { AgregarBloque } from './AgregarBloque';
 import { ElegirTamano } from './ElegirTamano';
 import { EditorImagen } from './EditorImagen';
+import { EditorBorde, EditorEncabezado, EditorFigura, ponerEstilo } from './EditorEstilo';
+import { usarQuitarBloques } from './QuitarBloques';
+import { opsMostrarEnMeses, visibleEn } from '@/lib/bloques';
 import { descargarExcel } from './descargarExcel';
 import { opsVaciarBloque } from '@/lib/edicion/vaciar';
-import { ElegirColor, FONDOS_SUGERIDOS, FormatoSeleccion } from './Colores';
+import { ElegirColor, FONDOS_SUGERIDOS, FormatoSeleccion, LETRAS_SUGERIDAS } from './Colores';
 import { DiapositivasGuardadas } from './DiapositivasGuardadas';
 import { esOscuro } from '@/components/bloques/Bloques';
 import { EditorAspecto } from './EditorAspecto';
@@ -48,8 +51,8 @@ interface Props {
   className?: string;
 }
 
-const NOMBRES: Record<Bloque['tipo'], string> = { grafico: 'Gráfico', tabla: 'Tabla', texto: 'Texto', cifras: 'Cifras', tarjetas: 'Tarjetas', imagen: 'Imagen' };
-const ICONOS = { grafico: ChartColumn, tabla: Table2, texto: Type, cifras: Hash, tarjetas: LayoutGrid, imagen: IconoImagen };
+const NOMBRES: Record<Bloque['tipo'], string> = { grafico: 'Gráfico', tabla: 'Tabla', texto: 'Texto', cifras: 'Cifras', tarjetas: 'Tarjetas', imagen: 'Imagen', figura: 'Figura' };
+const ICONOS = { grafico: ChartColumn, tabla: Table2, texto: Type, cifras: Hash, tarjetas: LayoutGrid, imagen: IconoImagen, figura: Shapes };
 const TIPOS_DIAPOSITIVA: { valor: Diapositiva['tipo']; nombre: string }[] = [
   { valor: 'portada', nombre: 'Portada' },
   { valor: 'contenido', nombre: 'Contenido (gráficos, tablas, textos)' },
@@ -141,6 +144,7 @@ function PestanaDiapositiva({ presentacion, diapositiva, periodo, cambiar, onEdi
             ? 'Con un fondo oscuro los textos pasan a blanco, pero los gráficos siguen en tinta: ponles un fondo claro a esos bloques.'
             : undefined}
         />
+        {contenido && <EditorEncabezado presentacion={presentacion} diapositiva={diapositiva} cambiar={cambiar} />}
         {contenido && (
           <SelectorDisposicion
             valor={disposicion}
@@ -364,6 +368,30 @@ function TarjetaBloque({ presentacion, diapositiva, bloque, indice, periodo, cam
   const { bloques } = diapositiva;
   const nombre = bloque.tipo === 'grafico' ? `Gráfico · ${FORMAS_INFO[bloque.forma].nombre}` : NOMBRES[bloque.tipo];
   const lleno = bloques.length >= TOPES.bloquesPorDiapositiva;
+  const quitar = usarQuitarBloques(presentacion, periodo, (ops) => cambiar(ops));
+  const mes = nombrePeriodo(periodo);
+
+  // Quitado de este mes: solo se ofrece volver a ponerlo (ver src/lib/bloques.ts).
+  if (!visibleEn(bloque, periodo)) {
+    return (
+      <section id={`editor-bloque-${bloque.id}`} aria-label={nombre} className="scroll-mt-4 space-y-2 border-t border-linea pt-5 opacity-80">
+        <h2 className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-wide text-tinta-suave">
+          <Icono size={16} aria-hidden /> {indice + 1}. {nombre}{bloque.titulo ? ` · ${bloque.titulo}` : ''}
+        </h2>
+        <p className="text-[13px] leading-snug text-tinta-suave">Quitado de {mes}. En los demás meses sigue.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={CLASE_BOTON} onClick={() => cambiar(opsMostrarEnMeses(bloque, [periodo]))}>
+            <Undo2 size={16} aria-hidden /> Volver a ponerlo en {mes}
+          </button>
+          <button type="button" className={CLASE_BOTON} onClick={() => quitar.pedir([bloque])}>
+            <Trash2 size={16} aria-hidden /> Quitar de otros meses
+          </button>
+        </div>
+        {quitar.dialogo}
+      </section>
+    );
+  }
+  const ocultoEn = bloque.ocultoEn ?? [];
 
   return (
     <section id={`editor-bloque-${bloque.id}`} aria-label={nombre} className={`scroll-mt-4 space-y-3 border-t border-linea pt-5 ${oculto ? 'opacity-60' : ''}`}>
@@ -374,18 +402,44 @@ function TarjetaBloque({ presentacion, diapositiva, bloque, indice, periodo, cam
         <BotonIcono etiqueta="Subir el bloque" onClick={() => cambiar({ op: 'bloque.mover', bloque: bloque.id, despues: indice <= 1 ? null : bloques[indice - 2].id })} inactivo={indice === 0}><ArrowUp size={16} /></BotonIcono>
         <BotonIcono etiqueta="Bajar el bloque" onClick={() => cambiar({ op: 'bloque.mover', bloque: bloque.id, despues: bloques[indice + 1]?.id ?? null })} inactivo={indice === bloques.length - 1}><ArrowDown size={16} /></BotonIcono>
         <BotonIcono etiqueta="Duplicar el bloque" onClick={() => cambiar(opsDuplicarBloque(presentacion, bloque.id))} inactivo={lleno}><Copy size={16} /></BotonIcono>
-        <BotonConfirmar
-          etiqueta="Quitar el bloque"
-          pregunta={bloque.tipo === 'grafico' || bloque.tipo === 'tabla' ? 'Se quitará el bloque (y sus datos, si ningún otro bloque los usa).' : 'Se quitará el bloque.'}
-          confirmar="Quitar"
-          icono={<Trash2 size={16} />}
-          compacto
-          onConfirmar={() => cambiar(opsQuitarBloque(presentacion, bloque.id))}
-        />
+        <BotonIcono etiqueta="Quitar el bloque (de este mes, de algunos o de todos)" onClick={() => quitar.pedir([bloque])}><Trash2 size={16} /></BotonIcono>
       </div>
+      {quitar.dialogo}
       {oculto && <p className="text-[13px] text-tinta-suave">No se ve en la diapositiva con la disposición "Un bloque".</p>}
-      <MarcoBloque bloque={bloque} cambiar={cambiar} />
+      {ocultoEn.length > 0 && (
+        <p className="text-[13px] leading-snug text-tinta-suave">
+          {ocultoEn.length === presentacion.periodos.length - 1 ? `Solo aparece en ${mes}.` : `No aparece en ${ocultoEn.map(nombrePeriodo).join(', ')}.`}{' '}
+          <button type="button" className="font-semibold text-primario hover:underline" onClick={() => cambiar(opsMostrarEnMeses(bloque))}>Mostrar en todos los meses</button>
+        </p>
+      )}
+      {(bloque.fijo || bloque.grupo) && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-tinta-suave">
+          {bloque.fijo && (
+            <span className="flex items-center gap-1"><Lock size={13} aria-hidden /> Fijo.{' '}
+              <button type="button" className="font-semibold text-primario hover:underline" onClick={() => cambiar({ op: 'bloque.fijo', bloque: bloque.id, valor: false })}>Soltar</button>
+            </span>
+          )}
+          {bloque.grupo && (
+            <span className="flex items-center gap-1"><Group size={13} aria-hidden /> En un grupo de {bloques.filter((b) => b.grupo === bloque.grupo).length}.{' '}
+              <button
+                type="button"
+                className="font-semibold text-primario hover:underline"
+                onClick={() => cambiar(bloques.filter((b) => b.grupo === bloque.grupo).map((b): Operacion => ({ op: 'bloque.grupo', bloque: b.id, valor: null })))}
+              >
+                Desagrupar
+              </button>
+            </span>
+          )}
+        </p>
+      )}
+      {bloque.tipo === 'figura' ? <EditorFigura bloque={bloque} cambiar={cambiar} /> : <MarcoBloque bloque={bloque} cambiar={cambiar} />}
       <EditorAspecto fuentePresentacion={presentacion.tema.fuente} diapositiva={diapositiva} bloque={bloque} indice={indice} cambiar={cambiar} />
+      {bloque.tipo !== 'figura' && (
+        <details className="rounded-lg border border-linea-fuerte p-3" open={Boolean(bloque.estilo?.borde || bloque.estilo?.cuadros || bloque.estilo?.radio !== undefined)}>
+          <summary className="cursor-pointer text-sm font-semibold text-tinta">Borde, esquinas{bloque.tipo === 'cifras' || bloque.tipo === 'tarjetas' ? ' y cuadros' : ''}</summary>
+          <div className="mt-3"><EditorBorde bloque={bloque} cambiar={cambiar} /></div>
+        </details>
+      )}
       {bloque.tipo === 'texto' && <EditorTexto key={`${bloque.id}|${periodo}`} presentacion={presentacion} bloque={bloque} periodo={periodo} cambiar={cambiar} />}
       {bloque.tipo === 'cifras' && <EditorCifras presentacion={presentacion} bloque={bloque} periodo={periodo} cambiar={cambiar} />}
       {bloque.tipo === 'tarjetas' && <EditorTarjetas presentacion={presentacion} bloque={bloque} periodo={periodo} cambiar={cambiar} />}
@@ -409,7 +463,7 @@ function TarjetaBloque({ presentacion, diapositiva, bloque, indice, periodo, cam
 /** "Dejar en blanco": borra lo del mes sin quitar la estructura (ver src/lib/edicion/vaciar.ts). */
 function VaciarBloque({ presentacion, bloque, periodo, cambiar }: { presentacion: Presentacion; bloque: Bloque; periodo: IdPeriodo; cambiar: Props['cambiar'] }) {
   const ops = opsVaciarBloque(presentacion, bloque, periodo);
-  if (!ops.length || bloque.tipo === 'imagen') return null;
+  if (!ops.length || bloque.tipo === 'imagen' || bloque.tipo === 'figura') return null;
   const mes = nombrePeriodo(periodo);
   const deDatos = bloque.tipo === 'grafico' || bloque.tipo === 'tabla';
   const conjunto = deDatos ? presentacion.datos[bloque.datos] : undefined;
@@ -446,6 +500,15 @@ function MarcoBloque({ bloque, cambiar }: { bloque: Bloque; cambiar: Props['camb
   return (
     <div className="grid gap-2">
       <Campo etiqueta="Título del bloque" valor={bloque.titulo ?? ''} maximo={TOPES.titulo} marcador="Opcional: va arriba, en mayúsculas" onCambiar={(v) => poner(v, bloque.nota ?? '', 'titulo')} />
+      {bloque.titulo && (
+        <ElegirColor
+          etiqueta="Color del título del bloque"
+          valor={bloque.estilo?.colorTitulo ?? null}
+          opciones={LETRAS_SUGERIDAS}
+          ninguno="Magenta (el de siempre)"
+          onCambiar={(colorTitulo) => cambiar(ponerEstilo(bloque, { colorTitulo: colorTitulo ?? undefined }))}
+        />
+      )}
       <Campo
         etiqueta="Nota"
         valor={bloque.nota ?? ''}

@@ -91,6 +91,8 @@ Pendiente de decidir con la empresa (no bloquea el desarrollo):
   o arrastrando al presentar, PDF descargado directo con hojas que crecen y
   detalle fijo en los gráficos.
 
+- [x] **Estilo de bloques, figuras, zona del título y quitar por mes**
+  (2026-12-16, tarde; ver esa sección).
 - [x] **Imágenes, fondo de marca y archivo de la presentación** (2026-12-16,
   ver esa sección); el Presupuesto 2027 se importa con un archivo aparte.
 - [x] **Excel: subir y descargar** (2026-12-11, ver esa sección): ajustar al
@@ -1946,6 +1948,96 @@ los meses y los textos no se tocan. Todo se deshace con Deshacer.
   resaltada y el gráfico no es de tiempo, se busca una fila que diga
   "Presente". Sin dato se escribe "—".
 - Circular, dispersión y cascada ya muestran sus cifras en el dibujo.
+
+## Estilo de bloques, figuras, zona del título y quitar por mes (2026-12-16, tarde)
+
+Pedido de Tania (5 puntos): cambiar el color de la línea del título; cambiar
+el color del título de los bloques; bordes y cuadros de color para las
+cifras, figuras, y elegir varios bloques para fijarlos juntos; una zona del
+título del mismo alto en todas, ajustable y que se pueda "desbloquear" para
+poner cosas ahí; y borrar un bloque de un mes, de todos o de los meses que
+elija (la nota de la tabla de CDAT salía en un mes y en otro decía "Escribe
+aquí el texto", y borrarla la borraba de todos).
+
+### Zona del título (`Diapositiva.encabezado`, src/lib/encabezado.ts)
+
+- `linea`: color de la línea de la izquierda, `'degradado'` (si falta) o
+  `'ninguna'`. `colorTitulo` y `colorSubtitulo`.
+- `alto`: alto de la zona en px del lienzo. **Si falta, siempre
+  `ALTO_TITULO` (78) por el tamaño de letra del título**, con o sin
+  subtítulo: así los bloques empiezan a la misma altura en todas las
+  diapositivas (antes, sin subtítulo, empezaban 35 px más arriba). Es
+  `min-height`: si el título no cabe, crece.
+- `libre`: zona "abierta" (solo con la disposición libre): no reserva
+  espacio, la cuadrícula de los bloques va desde arriba (debajo del margen)
+  y el título se dibuja encima de ella. Al abrirla o cerrarla
+  (`opsEncabezado`, en plantillas.ts) los bloques se recalculan con
+  `ubicacionEnOtraZona` para que no se muevan de lugar. Al insertar con la
+  zona abierta, lo nuevo no va encima del título (`filasDelTitulo`).
+- Capas en la libre: cada bloque encima del anterior (`zIndex`); las figuras
+  que van antes de cualquier otro bloque ("Enviar al fondo") quedan además
+  detrás del título, para hacer una franja de color detrás de él.
+- Panel: "Zona del título (línea, colores, alto y espacio)", con "Usar en
+  todas las diapositivas" (no toca si la zona de cada una está abierta).
+
+### Estilo de los bloques (`estilo` en todos los bloques)
+
+`colorTitulo` (el título del bloque, que antes siempre era magenta), `borde`
+y `grosor` (borde de color alrededor), `radio` (esquinas; también las del
+fondo de color) y `cuadros` (`fondo`, `borde`, `radio`): en las cifras, cada
+una en su propio cuadro; en las tarjetas, los colores de sus cuadros. Una
+sola operación `bloque.estilo`. Las cifras en cuadros una debajo de la otra
+reparten el alto; si no caben, van en una línea por cuadro (etiqueta a la
+izquierda, número a la derecha). Sin cuadros, las cifras quedan como
+siempre.
+
+### Figuras (`tipo: 'figura'`)
+
+Cuadro (con esquinas redondeadas), círculo, línea, línea vertical y flecha
+(4 direcciones); relleno, borde, grosor y texto al centro (igual en todos los
+meses). Se insertan **detrás de todo** (primeras en la lista). Operación
+`figura.config` (como `grafico.config`, sin el marco). El tope de bloques
+por diapositiva pasó de 12 a 24.
+
+### Varios a la vez, grupos y fijos (MoverBloques)
+
+- Mayúscula (o Ctrl) y clic suma o saca bloques de lo elegido; se mueven
+  juntos arrastrando o con las flechas, sin salirse (`moverJuntos`).
+- "Agrupar" les pone el mismo `grupo` ("g-…"): al tocar uno se eligen todos.
+  "Fijar" (`fijo`): no se mueven ni cambian de tamaño al arrastrar (se
+  eligen igual). "Traer al frente" / "Enviar al fondo" cambian el orden.
+- La barra de lo elegido va fuera del marco del bloque, arriba (o abajo si
+  no hay lugar) y hacia el lado con espacio. Supr quita lo elegido.
+- Al duplicar un bloque, la copia queda suelta (sin grupo y sin fijar).
+
+### Quitar de algunos meses (`ocultoEn`, src/lib/bloques.ts)
+
+- `ocultoEn`: meses en que el bloque no aparece (ni al presentar, ni en el
+  PDF, ni al editar ese mes). Operación `bloque.meses`.
+- Quitar (en la diapositiva o en el panel) pregunta: "Solo de {mes}", "De
+  los meses que elija" o "De todos los meses" (`QuitarBloques.tsx`). Si
+  quedaría quitado de todos, se borra (y sus datos, si nadie más los usa).
+  Si el bloque solo aparece en un mes, no pregunta.
+- En el panel, un bloque quitado del mes se ve como "Quitado de {mes}" con
+  "Volver a ponerlo"; uno quitado de otros meses dice dónde no aparece, con
+  "Mostrar en todos los meses".
+- **Lo nuevo nace solo en el mes en que se crea** (`ocultoEn` = los demás):
+  antes salía en los otros meses como "Escribe aquí el texto". Pasarlo a
+  "igual en todos los meses" lo vuelve a mostrar en todos (y se deshace).
+- Al agregar un mes copiando otro, lo quitado del copiado queda quitado en
+  el nuevo; al quitar un mes se borra de las listas (y deshacer lo
+  devuelve). Al pegar una diapositiva en otra presentación, se lleva a sus
+  meses como lo que vale por mes.
+
+### Cómo se comprobó
+
+- `pruebas/estilo.prueba.ts` (15 pruebas): cada operación nueva se valida,
+  se aplica y se deshace; la zona abierta y cerrada; mover juntos; grupos al
+  duplicar; quitar de meses, meses nuevos, "igual en todos" y pegar.
+- En el navegador (presentación de prueba local): línea y título de color,
+  zona abierta con una franja detrás del título, cifras en cuadros con borde,
+  dos bloques agrupados y fijos, el diálogo de quitar, un bloque quitado
+  solo de octubre que sigue en septiembre, flecha, y el PDF.
 
 ## Imágenes, fondo de marca y archivo de la presentación (2026-12-16)
 

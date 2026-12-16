@@ -7,6 +7,13 @@ import type { Bloque, Disposicion, Ubicacion } from './tipos';
 
 export { COLUMNAS_LIBRE, FILAS_LIBRE };
 
+/**
+ * Medio espacio entre bloques de la disposición libre, en px del lienzo: cada
+ * bloque deja esto a cada lado (ver Diapositiva.tsx y MoverBloques).
+ */
+export const MEDIO_X = 14;
+export const MEDIO_Y = 7;
+
 /** Una casilla de la cuadrícula vieja de 12 x 8, en casillas finas: las medidas de abajo se piensan en esas. */
 const C = COLUMNAS_LIBRE / 12;
 const F = FILAS_LIBRE / 8;

@@ -41,9 +41,10 @@ export function EditorAspecto({ diapositiva, bloque, indice, cambiar, fuentePres
 
   const numeros = (desde: number, hasta: number) => Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i);
 
+  const figura = bloque.tipo === 'figura';
   return (
     <div className="space-y-3">
-      <label className="block">
+      {!figura && <label className="block">
         <span className="mb-1 block text-sm font-semibold text-tinta">Estilo del fondo</span>
         <select
           value={bloque.fondo ?? ''}
@@ -52,7 +53,7 @@ export function EditorAspecto({ diapositiva, bloque, indice, cambiar, fuentePres
         >
           {fondos.map((f) => <option key={f.valor} value={f.valor}>{f.nombre}</option>)}
         </select>
-      </label>
+      </label>}
 
       <ElegirFuente
         etiqueta="Tipo de letra"
@@ -68,21 +69,23 @@ export function EditorAspecto({ diapositiva, bloque, indice, cambiar, fuentePres
           ? 'Si el texto no cabe en el cuadro, la letra igual se achica sola para que quepa.'
           : 'Agranda o achica toda la letra del bloque, también la de su título y su nota.'}
       />
-      <ElegirColor
-        etiqueta="Color de fondo"
-        valor={bloque.colorFondo ?? null}
-        opciones={FONDOS_SUGERIDOS}
-        ninguno={bloque.fondo ? 'El del estilo' : 'Ninguno'}
-        onCambiar={(fondo) => cambiar({ op: 'bloque.colores', bloque: bloque.id, fondo, texto: bloque.colorTexto ?? null })}
-        nota={bloque.colorFondo && bloque.fondo ? 'El color manda sobre el estilo del fondo.' : undefined}
-      />
+      {!figura && (
+        <ElegirColor
+          etiqueta="Color de fondo"
+          valor={bloque.colorFondo ?? null}
+          opciones={FONDOS_SUGERIDOS}
+          ninguno={bloque.fondo ? 'El del estilo' : 'Ninguno'}
+          onCambiar={(fondo) => cambiar({ op: 'bloque.colores', bloque: bloque.id, fondo, texto: bloque.colorTexto ?? null })}
+          nota={bloque.colorFondo && bloque.fondo ? 'El color manda sobre el estilo del fondo.' : undefined}
+        />
+      )}
       <ElegirColor
         etiqueta="Color de la letra"
         valor={bloque.colorTexto ?? null}
         opciones={LETRAS_SUGERIDAS}
         ninguno="Automático"
         onCambiar={(texto) => cambiar({ op: 'bloque.colores', bloque: bloque.id, fondo: bloque.colorFondo ?? null, texto })}
-        nota={bloque.tipo === 'grafico' ? 'En los gráficos cambia el título y la nota; los ejes siguen en tinta.' : 'Para pintar solo algunas palabras, usa los colores de arriba del cuadro de texto.'}
+        nota={bloque.tipo === 'grafico' ? 'En los gráficos cambia el título y la nota; los ejes siguen en tinta.' : figura ? 'La del texto de adentro.' : 'Para pintar solo algunas palabras, usa los colores de arriba del cuadro de texto.'}
       />
 
       {libre && u && (

@@ -95,6 +95,12 @@ export function opsPegarDiapositiva(
 
   const bloques = copia.diapositiva.bloques.map((b): Bloque => {
     const base = { ...structuredClone(b), id: nuevoId('b', enUso) };
+    // Los meses en que estaba quitado, llevados a los del destino (como lo que vale por mes).
+    if (base.ocultoEn) {
+      const meses = Object.keys(aMeses(Object.fromEntries(base.ocultoEn.map((m) => [m, true])), p.periodos, copia.periodo, mesDestino).valores);
+      if (meses.length) base.ocultoEn = p.periodos.filter((m) => meses.includes(m));
+      else delete base.ocultoEn;
+    }
     switch (base.tipo) {
       case 'grafico':
       case 'tabla':
@@ -104,6 +110,7 @@ export function opsPegarDiapositiva(
       case 'tarjetas':
         return { ...base, tarjetas: porMes(base.tarjetas) };
       case 'imagen':
+      case 'figura':
         return base;
       case 'cifras': {
         const cifras = porMes(base.cifras);

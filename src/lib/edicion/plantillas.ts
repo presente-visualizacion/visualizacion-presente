@@ -3,9 +3,10 @@
 // de un gráfico cuando cambia de tipo. Sin React: se prueba aparte.
 
 import type {
-  Bloque, BloqueGrafico, Cifra, Columna, ConjuntoDatos, Diapositiva, Disposicion, FormaGrafico, IdPeriodo, PorPeriodo, Presentacion, Serie, Ubicacion,
+  Bloque, BloqueGrafico, Cifra, Columna, ConjuntoDatos, Diapositiva, Disposicion, Encabezado, FormaGrafico, IdPeriodo, PorPeriodo, Presentacion, Serie, Ubicacion,
 } from '../tipos';
-import { hacerLugar, ubicacionesDesde, ubicacionesEfectivas, ubicacionNueva } from '../disposicion';
+import { COLUMNAS_LIBRE, hacerLugar, ubicacionesDesde, ubicacionesEfectivas, ubicacionNueva } from '../disposicion';
+import { filasDelTitulo, ubicacionEnOtraZona, zonaAbierta, zonaBloques } from '../encabezado';
 import type { ConfigGrafico, Operacion } from './operaciones';
 import { SERIES_POR_FORMA, TOPES } from './validar';
 
@@ -73,7 +74,7 @@ export function diapositivaNueva(tipo: Diapositiva['tipo'], enUso: Set<string>):
   return { id, tipo, titulo: 'Título de la diapositiva', disposicion: 'una', bloques: [] };
 }
 
-export type TipoNuevo = 'grafico' | 'tabla' | 'texto' | 'cifras' | 'tarjetas' | 'imagen';
+export type TipoNuevo = 'grafico' | 'tabla' | 'texto' | 'cifras' | 'tarjetas' | 'imagen' | 'figura';
 
 /**
  * Conjunto con columnas y tres filas de ejemplo, según lo que pide la forma.
@@ -118,6 +119,7 @@ export function bloqueNuevo(tipo: TipoNuevo, enUso: Set<string>, conjunto?: Conj
   if (tipo === 'cifras') return { id, tipo, cifras: dato([{ etiqueta: 'Indicador', valor: '0' }]) };
   if (tipo === 'tarjetas') return { id, tipo, tarjetas: dato([{ titulo: 'Título', texto: 'Escribe aquí el texto.' }]) };
   if (tipo === 'imagen') return { id, tipo, imagen: null };
+  if (tipo === 'figura') return { id, tipo, forma: 'rectangulo', color: '#FCE8EF', radio: 16 };
   if (!conjunto) throw new Error('Un gráfico o una tabla necesita un conjunto de datos.');
   if (tipo === 'tabla') return { id, tipo, datos: conjunto.id };
   const eje = conjunto.columnas.find((c) => !esNumerica(c)) ?? conjunto.columnas[0];
@@ -262,7 +264,7 @@ export function mesSiguiente(periodo: IdPeriodo): IdPeriodo {
 // deshacer.
 
 /** Conjuntos que quedarían sin uso si se quitan esos bloques. */
-function conjuntosHuerfanos(p: Presentacion, quitados: Set<string>): string[] {
+export function conjuntosHuerfanos(p: Presentacion, quitados: Set<string>): string[] {
   const usados = new Set<string>();
   const candidatos = new Set<string>();
   for (const d of p.diapositivas) {
@@ -362,7 +364,11 @@ export function opsInsertarBloque(p: Presentacion, diapositiva: string, tipo: Ti
   const agregado = opsAgregarBloque(p, diapositiva, tipo, 'nuevo', periodo);
   if (!agregado) return null;
   const lugares = lugaresLibres(d);
-  const { ubicacion, cambios } = hacerLugar(d.bloques.map((b, i) => ({ id: b.id, ubicacion: lugares[i] })));
+  // Con la zona del título abierta, lo nuevo no va encima del título.
+  const titulo = zonaAbierta(d) ? [{ id: '', ubicacion: { columna: 1, ancho: COLUMNAS_LIBRE, fila: 1, alto: filasDelTitulo(d, p) } }] : [];
+  const r = hacerLugar([...titulo, ...d.bloques.map((b, i) => ({ id: b.id, ubicacion: lugares[i] }))]);
+  const ubicacion = r.ubicacion;
+  const cambios = r.cambios.filter((c) => c.id);
   const fondoDe = (id: string) => d.bloques.find((b) => b.id === id)?.fondo ?? null;
   const ops: Operacion[] = [
     ...((d.disposicion ?? 'una') === 'libre' ? [] : opsCambiarDisposicion(d, 'libre')),
@@ -388,6 +394,9 @@ export function opsDuplicarBloque(p: Presentacion, bloque: string): Operacion[] 
   const d = p.diapositivas.find((x) => x.bloques.some((b) => b.id === bloque));
   if (!d) return [];
   const copia = copiaDeBloque(p, d.bloques.find((b) => b.id === bloque)!, idsEnUso(p));
+  // La copia queda suelta: fuera del grupo y sin fijar.
+  delete copia.bloque.grupo;
+  delete copia.bloque.fijo;
   return [
     ...copia.conjuntos.map((c): Operacion => ({ op: 'conjunto.poner', conjunto: c })),
     { op: 'bloque.poner', diapositiva: d.id, bloque: conLugar(d, copia.bloque), despues: bloque },
@@ -418,8 +427,45 @@ export function opsAgregarBloque(
       if (!conjunto) return null;
     }
   }
-  const bloque = conLugar(d, bloqueNuevo(tipo, enUso, conjunto, periodo));
-  ops.push({ op: 'bloque.poner', diapositiva: d.id, bloque, despues: d.bloques.at(-1)?.id ?? null });
+  let bloque = conLugar(d, bloqueNuevo(tipo, enUso, conjunto, periodo));
+  // Lo nuevo nace en el mes en que se crea: en los demás meses no aparece
+  // (2026-12-16; antes salía vacío, "Escribe aquí el texto"). Se muestra en
+  // todos con "Mostrar en todos los meses" o al pasarlo a "igual en todos".
+  if (periodo && p.periodos.length > 1) bloque = { ...bloque, ocultoEn: p.periodos.filter((m) => m !== periodo) };
+  // Las figuras van detrás de todo (de fondo); "Traer al frente" las sube.
+  const despues = tipo === 'figura' ? null : d.bloques.at(-1)?.id ?? null;
+  ops.push({ op: 'bloque.poner', diapositiva: d.id, bloque, despues });
   ops.push(...opsDisposicionPara(d, d.bloques.length + 1));
   return { ops, bloque, conjuntoNuevo };
+}
+
+/**
+ * Cambiar la zona del título de una diapositiva. Al abrirla o cerrarla, la
+ * diapositiva pasa a libre (si no lo era) y los bloques se recalculan para que
+ * no salten de lugar.
+ */
+export function opsEncabezado(p: Presentacion, d: Diapositiva, cambio: Partial<Encabezado>): Operacion[] {
+  const nuevo: Encabezado = { ...d.encabezado };
+  for (const [k, v] of Object.entries(cambio) as [keyof Encabezado, Encabezado[keyof Encabezado]][]) {
+    if (v === undefined || v === null || v === false || v === '') delete nuevo[k];
+    else (nuevo as Record<string, unknown>)[k] = v;
+  }
+  const valor = Object.keys(nuevo).length ? nuevo : null;
+  const encabezado: Operacion = { op: 'diapositiva.encabezado', diapositiva: d.id, valor };
+  const antes = zonaAbierta(d);
+  const despues = Boolean(nuevo.libre);
+  // Sin abrir ni cerrar: si solo cambia el alto, los bloques se estiran con su zona.
+  if (antes === despues) return [encabezado];
+
+  // Se abre o se cierra: cambia el espacio de los bloques y cada uno se
+  // recalcula para quedar donde estaba.
+  const libre = (d.disposicion ?? 'una') === 'libre';
+  const ops: Operacion[] = libre ? [] : opsCambiarDisposicion(d, 'libre').filter((o) => o.op === 'diapositiva.disposicion');
+  const lugares = lugaresLibres(d);
+  const de = zonaBloques(d, p, antes);
+  const a = zonaBloques({ ...d, disposicion: 'libre', encabezado: nuevo }, p, despues);
+  d.bloques.forEach((b, i) => {
+    ops.push({ op: 'bloque.aspecto', bloque: b.id, fondo: b.fondo ?? null, ubicacion: ubicacionEnOtraZona(lugares[i], de, a) });
+  });
+  return [...ops, encabezado];
 }
