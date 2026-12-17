@@ -6,7 +6,7 @@ import type {
   Bloque, BloqueGrafico, Cifra, Columna, ConjuntoDatos, Diapositiva, Disposicion, Encabezado, FormaGrafico, IdPeriodo, PorPeriodo, Presentacion, Serie, Ubicacion,
 } from '../tipos';
 import { COLUMNAS_LIBRE, hacerLugar, ubicacionesDesde, ubicacionesEfectivas, ubicacionNueva } from '../disposicion';
-import { filasDelTitulo, ubicacionEnOtraZona, zonaAbierta, zonaBloques } from '../encabezado';
+import { filasDelTitulo, modoZona, ubicacionEnOtraZona, ubicacionPie, ubicacionTitulo, zonaBloques } from '../encabezado';
 import type { ConfigGrafico, Operacion } from './operaciones';
 import { SERIES_POR_FORMA, TOPES } from './validar';
 
@@ -364,8 +364,12 @@ export function opsInsertarBloque(p: Presentacion, diapositiva: string, tipo: Ti
   const agregado = opsAgregarBloque(p, diapositiva, tipo, 'nuevo', periodo);
   if (!agregado) return null;
   const lugares = lugaresLibres(d);
-  // Con la zona del título abierta, lo nuevo no va encima del título.
-  const titulo = zonaAbierta(d) ? [{ id: '', ubicacion: { columna: 1, ancho: COLUMNAS_LIBRE, fila: 1, alto: filasDelTitulo(d, p) } }] : [];
+  // Con la zona del título abierta (o la hoja libre), lo nuevo no va encima
+  // del título (ni del pie, en la hoja libre).
+  const modo = modoZona(d);
+  const titulo = modo === 'abierta' ? [{ id: '', ubicacion: { columna: 1, ancho: COLUMNAS_LIBRE, fila: 1, alto: filasDelTitulo(d, p) } }]
+    : modo === 'hoja' ? [{ id: '', ubicacion: ubicacionTitulo(d, p) }, { id: '', ubicacion: ubicacionPie(d, p) }]
+      : [];
   const r = hacerLugar([...titulo, ...d.bloques.map((b, i) => ({ id: b.id, ubicacion: lugares[i] }))]);
   const ubicacion = r.ubicacion;
   const cambios = r.cambios.filter((c) => c.id);
@@ -440,9 +444,10 @@ export function opsAgregarBloque(
 }
 
 /**
- * Cambiar la zona del título de una diapositiva. Al abrirla o cerrarla, la
- * diapositiva pasa a libre (si no lo era) y los bloques se recalculan para que
- * no salten de lugar.
+ * Cambiar la zona del título de una diapositiva. Al pasar de un modo a otro
+ * (normal, título abierto, hoja libre), la diapositiva pasa a libre (si no lo
+ * era) y los bloques se recalculan para que no salten de lugar. Al liberar la
+ * hoja, el título queda donde estaba; al volver, regresa arriba.
  */
 export function opsEncabezado(p: Presentacion, d: Diapositiva, cambio: Partial<Encabezado>): Operacion[] {
   const nuevo: Encabezado = { ...d.encabezado };
@@ -450,20 +455,22 @@ export function opsEncabezado(p: Presentacion, d: Diapositiva, cambio: Partial<E
     if (v === undefined || v === null || v === false || v === '') delete nuevo[k];
     else (nuevo as Record<string, unknown>)[k] = v;
   }
+  const antes = modoZona(d);
+  const conNuevo: Diapositiva = { ...d, disposicion: 'libre', encabezado: nuevo };
+  const despues = modoZona(conNuevo);
+  if (despues === 'hoja' && !nuevo.ubicacion) nuevo.ubicacion = ubicacionTitulo(d, p);
+  if (despues !== 'hoja') delete nuevo.ubicacion;
   const valor = Object.keys(nuevo).length ? nuevo : null;
   const encabezado: Operacion = { op: 'diapositiva.encabezado', diapositiva: d.id, valor };
-  const antes = zonaAbierta(d);
-  const despues = Boolean(nuevo.libre);
-  // Sin abrir ni cerrar: si solo cambia el alto, los bloques se estiran con su zona.
-  if (antes === despues) return [encabezado];
+  // Sin cambiar de modo: si solo cambia el alto, los bloques se estiran con su zona.
+  if (antes === despues && ((d.disposicion ?? 'una') === 'libre' || despues === 'cerrada')) return [encabezado];
 
-  // Se abre o se cierra: cambia el espacio de los bloques y cada uno se
-  // recalcula para quedar donde estaba.
+  // Cambia el espacio de los bloques: cada uno se recalcula para quedar donde estaba.
   const libre = (d.disposicion ?? 'una') === 'libre';
   const ops: Operacion[] = libre ? [] : opsCambiarDisposicion(d, 'libre').filter((o) => o.op === 'diapositiva.disposicion');
   const lugares = lugaresLibres(d);
   const de = zonaBloques(d, p, antes);
-  const a = zonaBloques({ ...d, disposicion: 'libre', encabezado: nuevo }, p, despues);
+  const a = zonaBloques(conNuevo, p, despues);
   d.bloques.forEach((b, i) => {
     ops.push({ op: 'bloque.aspecto', bloque: b.id, fondo: b.fondo ?? null, ubicacion: ubicacionEnOtraZona(lugares[i], de, a) });
   });

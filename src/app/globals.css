@@ -93,3 +93,16 @@ body {
   .vp-hojas figure:last-child .vp-hoja { break-after: auto; }
   .vp-hoja-contenido { transform: var(--hoja-escala) !important; left: var(--hoja-x) !important; top: var(--hoja-y) !important; }
 }
+
+/* Panel de edición: el bloque al que se llegó con "Editar" se resalta un momento. */
+.vp-resaltado {
+  animation: vp-resaltado 1.4s ease-out;
+  border-radius: 12px;
+}
+@keyframes vp-resaltado {
+  0%, 35% { box-shadow: 0 0 0 3px var(--color-primario); background: var(--color-tinte); }
+  100% { box-shadow: 0 0 0 3px transparent; background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vp-resaltado { animation: none; box-shadow: 0 0 0 3px var(--color-primario); }
+}

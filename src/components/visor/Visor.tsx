@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Columns2, EyeOff, History, Maximize, Pencil, Redo2, RotateCcw, Undo2, Users, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Columns2, EyeOff, History, Maximize, Move, Pencil, Redo2, RotateCcw, Undo2, Users, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { Diapositiva } from '@/components/diapositivas/Diapositiva';
 import { Editando } from '@/components/bloques/graficoComun';
 import { EstadoGuardado } from '@/components/editor/EstadoGuardado';
@@ -18,6 +18,8 @@ import { BarraMeses } from './BarraMeses';
 import { Lienzo } from './Lienzo';
 import { MenuMas } from './MenuMas';
 import { BarraInsertar, MoverBloques } from '@/components/editor/MoverBloques';
+import { opsModo } from '@/components/editor/EditorEstilo';
+import { modoZona } from '@/lib/encabezado';
 import { opsInsertarBloque } from '@/lib/edicion/plantillas';
 import { ListaDiapositivas } from './ListaDiapositivas';
 
@@ -462,8 +464,26 @@ export function Visor({ presentacion: inicial, revision, editable: puedeEditar, 
         <main className="flex min-w-0 flex-1 flex-col">
           {editando && !comparando && diapositivas[indice].tipo === 'contenido' && (
             <div className="mx-3 mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 lg:mx-8">
-              <BarraInsertar onInsertar={insertar} />
-              <p className="text-[13px] text-tinta-suave">Arrastra un bloque para moverlo; tira de sus bordes para cambiar el tamaño.</p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <BarraInsertar onInsertar={insertar} />
+                {/* Hoja libre (2026-12-17): todo, también el título, a cualquier lugar de la hoja. */}
+                {(() => {
+                  const d = diapositivas[indice];
+                  const libre = modoZona(d) === 'hoja';
+                  return (
+                    <button
+                      type="button"
+                      aria-pressed={libre}
+                      title={libre ? 'Volver a la hoja normal (el título arriba); nada se mueve de lugar' : 'Mover todo a cualquier lugar de la hoja, también el título; nada se mueve de lugar'}
+                      onClick={() => cambiar(opsModo(presentacion, d, libre ? 'cerrada' : 'hoja'))}
+                      className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-[14px] ${libre ? 'border-primario bg-tinte font-semibold text-primario' : 'border-linea-fuerte bg-white text-tinta hover:bg-tinte'}`}
+                    >
+                      <Move size={15} aria-hidden /> {libre ? 'Hoja libre' : 'Liberar hoja'}
+                    </button>
+                  );
+                })()}
+              </div>
+              <p className="text-[13px] text-tinta-suave">Arrastra para mover; tira de cualquier borde para estirar; doble clic o &quot;Editar&quot; para editarlo.</p>
             </div>
           )}
           <div className="relative m-3 min-h-0 flex-1 lg:mx-8 lg:mt-7" onTouchStart={alTocar} onTouchEnd={alSoltar}>

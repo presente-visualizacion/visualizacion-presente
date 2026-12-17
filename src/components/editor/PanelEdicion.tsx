@@ -4,7 +4,7 @@
 // ve al instante en la diapositiva. Dos pestañas: la diapositiva elegida y la
 // presentación (meses y colores). Ver "Pantalla de edición" en PLAN.md (2A y 2B).
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, ChartColumn, Eye, EyeOff, ClipboardCopy, ClipboardPaste, Copy, Download, Eraser, FileSpreadsheet, Group, Hash, Image as IconoImagen, LayoutGrid, Lock, Plus, Shapes, Table2, Trash2, Type, Undo2, X } from 'lucide-react';
 import { copiarDiapositiva, opsPegarDiapositiva } from '@/lib/edicion/portapapeles';
 import { usarPortapapeles } from './usarPortapapeles';
@@ -18,7 +18,7 @@ import type { Bloque, Diapositiva, Disposicion, IdPeriodo, Presentacion } from '
 import { AgregarBloque } from './AgregarBloque';
 import { ElegirTamano } from './ElegirTamano';
 import { EditorImagen } from './EditorImagen';
-import { EditorBorde, EditorEncabezado, EditorFigura, ponerEstilo } from './EditorEstilo';
+import { EditorBorde, EditorEncabezado, EditorEspacio, EditorFigura, ponerEstilo } from './EditorEstilo';
 import { usarQuitarBloques } from './QuitarBloques';
 import { opsMostrarEnMeses, visibleEn } from '@/lib/bloques';
 import { descargarExcel } from './descargarExcel';
@@ -65,6 +65,25 @@ export function PanelEdicion(props: Props) {
   const boton = (activa: boolean) =>
     `h-8 flex-1 rounded-full text-[14px] transition-colors ${activa ? 'bg-white font-semibold text-tinta shadow-sm' : 'text-tinta-suave hover:text-tinta'}`;
 
+  // "Editar" sobre un bloque en la diapositiva (ver irAEditar en MoverBloques):
+  // la pestaña de la diapositiva, bajar hasta el bloque y resaltarlo un momento.
+  useEffect(() => {
+    const alEditar = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      setPestana('diapositiva');
+      setTimeout(() => {
+        const destino = document.getElementById(id === '__titulo' ? 'editor-diapositiva' : `editor-bloque-${id}`);
+        if (!destino) return;
+        destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        destino.classList.add('vp-resaltado');
+        setTimeout(() => destino.classList.remove('vp-resaltado'), 1400);
+        destino.querySelector<HTMLElement>('input, textarea, select')?.focus({ preventScroll: true });
+      }, 60);
+    };
+    window.addEventListener('vp:editar', alEditar);
+    return () => window.removeEventListener('vp:editar', alEditar);
+  }, []);
+
   return (
     <aside aria-label="Edición" className={`w-[380px] shrink-0 flex-col border-l border-linea bg-white ${className}`}>
       <div className="shrink-0 space-y-3 border-b border-linea px-5 py-3">
@@ -100,7 +119,7 @@ function PestanaDiapositiva({ presentacion, diapositiva, periodo, cambiar, onEdi
       <AccionesDiapositiva presentacion={presentacion} diapositiva={diapositiva} indice={indice} periodo={periodo} cambiar={cambiar} onIrA={onIrA} />
       <DiapositivasGuardadas presentacion={presentacion} diapositiva={diapositiva} periodo={periodo} cambiar={cambiar} onIrA={onIrA} />
 
-      <section aria-label="Diapositiva" className="space-y-3">
+      <section id="editor-diapositiva" aria-label="Diapositiva" className="scroll-mt-4 space-y-3">
         <Opcion
           etiqueta="Tipo"
           valor={diapositiva.tipo}
@@ -144,6 +163,7 @@ function PestanaDiapositiva({ presentacion, diapositiva, periodo, cambiar, onEdi
             ? 'Con un fondo oscuro los textos pasan a blanco, pero los gráficos siguen en tinta: ponles un fondo claro a esos bloques.'
             : undefined}
         />
+        {contenido && <EditorEspacio presentacion={presentacion} diapositiva={diapositiva} cambiar={cambiar} />}
         {contenido && <EditorEncabezado presentacion={presentacion} diapositiva={diapositiva} cambiar={cambiar} />}
         {contenido && (
           <SelectorDisposicion

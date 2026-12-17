@@ -379,6 +379,14 @@ export interface Encabezado {
    * disposición libre.
    */
   libre?: boolean;
+  /**
+   * Hoja libre (2026-12-17): los bloques van en toda la hoja, de borde a
+   * borde, y el título también se mueve y se estira como un bloque. Manda
+   * sobre `libre`. Solo con la disposición libre.
+   */
+  hoja?: boolean;
+  /** Con la hoja libre: dónde va el título, en la cuadrícula de toda la hoja. */
+  ubicacion?: Ubicacion;
 }
 
 export interface Diapositiva {

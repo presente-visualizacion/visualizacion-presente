@@ -272,6 +272,8 @@ const encabezado = z.strictObject({
   colorSubtitulo: color.optional(),
   alto: z.number().int().min(40).max(260).optional(),
   libre: z.boolean().optional(),
+  hoja: z.boolean().optional(),
+  ubicacion: ubicacion.optional(),
 }) satisfies z.ZodType<Encabezado>;
 
 const tipoDiapositiva = z.enum(['portada', 'contenido', 'cierre']);

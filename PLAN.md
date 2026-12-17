@@ -91,6 +91,8 @@ Pendiente de decidir con la empresa (no bloquea el desarrollo):
   o arrastrando al presentar, PDF descargado directo con hojas que crecen y
   detalle fijo en los gráficos.
 
+- [x] **Editar a mano, estirar desde los bordes y hoja libre** (2026-12-17;
+  ver esa sección).
 - [x] **Estilo de bloques, figuras, zona del título y quitar por mes**
   (2026-12-16, tarde; ver esa sección).
 - [x] **Imágenes, fondo de marca y archivo de la presentación** (2026-12-16,
@@ -1948,6 +1950,69 @@ los meses y los textos no se tocan. Todo se deshace con Deshacer.
   resaltada y el gráfico no es de tiempo, se busca una fila que diga
   "Presente". Sin dato se escribe "—".
 - Circular, dispersión y cascada ya muestran sus cifras en el dibujo.
+
+## Editar a mano, estirar desde los bordes y hoja libre (2026-12-17)
+
+Pedido de Tania: (1) al pasar sobre un bloque, poder darle "Editar" y que el
+panel la lleve a su edición (después del 16 solo respondía la esquina de
+arriba a la izquierda); (2) elegir, mover y estirar los bloques fácilmente;
+(3) "liberar la hoja" para llevar los bloques a cualquier lugar.
+
+### La causa de (1) y parte de (2)
+
+Desde el 2026-12-16 cada bloque de la libre tiene `zIndex` (capas). Sin
+contexto de apilamiento propio, esas capas quedaban **por encima del marco
+del editor** (MoverBloques), y solo se podía tocar el borde del marco que
+sobresale. Arreglo: la diapositiva de contenido lleva `isolate` y el marco
+`z-10`. Si se vuelve a tocar el orden de capas, comprobar que los marcos se
+pueden arrastrar desde el centro del bloque.
+
+### Editar a mano (MoverBloques y PanelEdicion)
+
+- Al pasar sobre cualquier bloque: su nombre y un botón **"Editar"** arriba
+  a la derecha, dentro del marco. Actúa al apretar (si no, el marco tomaba el
+  foco, se elegía el bloque y el botón desaparecía antes del clic).
+- La barra del bloque elegido vuelve a ir arriba a la derecha (a la
+  izquierda solo si el bloque está muy a la izquierda; abajo si no hay lugar).
+- Doble clic o Enter sobre el bloque también lleva a editarlo.
+- `irAEditar(id)` manda el evento `vp:editar`; el panel abre la pestaña
+  "Diapositiva", baja hasta el bloque (o hasta los datos de la diapositiva,
+  para el título) y lo resalta un momento (`.vp-resaltado`).
+
+### Estirar desde los bordes
+
+Cada bloque (sin fijar) tiene franjas invisibles a lo largo de los cuatro
+bordes y en las esquinas: se estira desde cualquier parte del borde, sin
+tener que elegirlo antes. Los tiradores visibles del elegido son más grandes
+(16 px) y salen aunque haya varios elegidos (estiran solo ese). La capa del
+editor no deja seleccionar texto al arrastrar (`select-none`).
+
+### Hoja libre (`encabezado.hoja`, src/lib/encabezado.ts)
+
+- Tres modos (`modoZona`): `'cerrada'` (normal), `'abierta'` (título
+  abierto, del 16) y `'hoja'`. En el panel, "Espacio de la hoja" con los
+  tres; arriba de la diapositiva, el botón **"Liberar hoja"** / "Hoja libre".
+- En la hoja libre la cuadrícula (48 x 32) cubre toda la hoja: el cuerpo va
+  `absolute` con medio espacio de margen, así los bloques llegan a 14 px del
+  borde. El título es una pieza más (`TITULO_EN_HOJA`, `encabezado.ubicacion`)
+  que se mueve y se estira como un bloque (no se agrupa, fija ni quita). El
+  pie (logo, mes, número) queda en su lugar, debajo de los bloques.
+- Al cambiar de modo, `opsEncabezado` recalcula cada bloque con
+  `ubicacionEnOtraZona` (ahora en dos ejes: `rectDe` y `ubicacionDeRect`)
+  para que nada salte; al liberar, el título queda donde estaba; al volver,
+  regresa arriba. Lo que se inserta en la hoja libre evita el título y el pie.
+- "Usar en todas las diapositivas" (zona del título) no cambia el modo ni la
+  ubicación del título de las otras.
+
+### Cómo se comprobó
+
+- `pruebas/estilo.prueba.ts`: 3 pruebas más (liberar y volver sin que nada
+  se mueva, mover el título, insertar evitando título y pie, pasar de título
+  abierto a hoja libre y volver).
+- En el navegador con la presentación de ejemplo: "Editar" al pasar por
+  encima lleva al bloque en el panel; estirar desde el borde de un bloque sin
+  elegirlo; liberar la hoja, llevar las cifras a la esquina y bajar el
+  título; la vista y el PDF iguales a lo editado.
 
 ## Estilo de bloques, figuras, zona del título y quitar por mes (2026-12-16, tarde)
 

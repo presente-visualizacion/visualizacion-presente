@@ -9,7 +9,7 @@ import { COLUMNAS_LIBRE, FILAS_LIBRE, MEDIO_X, MEDIO_Y, ubicacionesEfectivas } f
 export { MEDIO_X, MEDIO_Y } from '@/lib/disposicion';
 import { conMes, nombrePeriodo } from '@/lib/periodos';
 import { visibleEn } from '@/lib/bloques';
-import { altoEncabezado, zonaAbierta } from '@/lib/encabezado';
+import { altoEncabezado, modoZona, TITULO_EN_HOJA, ubicacionTitulo } from '@/lib/encabezado';
 import type { Diapositiva as TipoDiapositiva, IdPeriodo, Presentacion } from '@/lib/tipos';
 
 // Todas las diapositivas se dibujan sobre un lienzo fijo de 1280 x 720 px que
@@ -130,6 +130,30 @@ function Contenido({ presentacion, diapositiva, periodo, numero }: Props) {
   const bloques = conLugar.map((x) => x.b);
   const vista = (indice: number) => <VistaBloque bloque={bloques[indice]} presentacion={presentacion} periodo={periodo} />;
 
+  // Zona del título (2026-12-16): siempre del mismo alto, para que los bloques
+  // empiecen a la misma altura en todas las diapositivas; con la zona
+  // "abierta", los bloques pueden ir también ahí, y con la hoja libre
+  // (2026-12-17) todo va en cualquier lugar, también el título (ver
+  // src/lib/encabezado.ts).
+  const enc = diapositiva.encabezado;
+  const modo = modoZona(diapositiva);
+  const abierta = modo === 'abierta';
+  const hoja = modo === 'hoja';
+  // Figuras de fondo: las primeras, antes de cualquier otro bloque (ver abajo).
+  const deFondo = bloques.findIndex((b) => b.tipo !== 'figura');
+  const zTitulo = 2 * (deFondo < 0 ? bloques.length : deFondo) + 1;
+  const linea = enc?.linea ?? 'degradado';
+  const estiloLinea = linea === 'degradado' ? 'var(--vp-degradado)' : linea;
+  const textoTitulo = (
+    <>
+      {linea !== 'ninguna' && <span aria-hidden className="w-[6px] shrink-0 rounded-full" style={{ background: estiloLinea }} />}
+      <div className="min-w-0">
+        <h2 className="text-[length:calc(38px*var(--vp-letra-titulo,1))] font-bold leading-[1.12] tracking-[-0.02em] text-tinta" style={enc?.colorTitulo ? { color: enc.colorTitulo } : undefined}><ConNegritas texto={conMes(diapositiva.titulo, periodo)} /></h2>
+        {diapositiva.subtitulo && <p className="mt-[5px] text-[length:calc(19px*var(--vp-letra-titulo,1))] text-tinta-suave" style={enc?.colorSubtitulo ? { color: enc.colorSubtitulo, opacity: 1 } : undefined}><ConNegritas texto={conMes(diapositiva.subtitulo, periodo)} /></p>}
+      </div>
+    </>
+  );
+
   let cuerpo: React.ReactNode;
   if (disposicion === 'columnas') {
     cuerpo = (
@@ -175,6 +199,15 @@ function Contenido({ presentacion, diapositiva, periodo, numero }: Props) {
           gridTemplateRows: `repeat(${FILAS_LIBRE}, minmax(0, 1fr))`,
         }}
       >
+        {hoja && (() => {
+          // Hoja libre: el título es una pieza más de la cuadrícula.
+          const u = ubicacionTitulo(diapositiva, presentacion);
+          return (
+            <div className="relative min-h-0 min-w-0" style={{ gridColumn: `${u.columna} / span ${u.ancho}`, gridRow: `${u.fila} / span ${u.alto}`, padding: `${MEDIO_Y}px ${MEDIO_X}px`, zIndex: zTitulo }}>
+              <header data-vp-bloque={TITULO_EN_HOJA} className="flex h-full min-h-0 gap-[20px]">{textoTitulo}</header>
+            </div>
+          );
+        })()}
         {bloques.map((b, i) => {
           const u = lugares[i];
           // Cada bloque encima del anterior; las figuras de fondo (las que van
@@ -201,31 +234,30 @@ function Contenido({ presentacion, diapositiva, periodo, numero }: Props) {
   }
 
   const fondo = fondoDe(diapositiva);
-  // Zona del título (2026-12-16): siempre del mismo alto, para que los bloques
-  // empiecen a la misma altura en todas las diapositivas; con la zona
-  // "abierta", los bloques pueden ir también ahí (ver src/lib/encabezado.ts).
-  const enc = diapositiva.encabezado;
-  const abierta = zonaAbierta(diapositiva);
-  // Figuras de fondo: las primeras, antes de cualquier otro bloque (ver arriba).
-  const deFondo = bloques.findIndex((b) => b.tipo !== 'figura');
-  const zTitulo = 2 * (deFondo < 0 ? bloques.length : deFondo) + 1;
-  const linea = enc?.linea ?? 'degradado';
-  const estiloLinea = linea === 'degradado' ? 'var(--vp-degradado)' : linea;
   return (
-    <div className={`relative flex h-full w-full flex-col px-[64px] pb-[26px] pt-[46px] ${fondo.className}`} style={fondo.style}>
-      <header
-        data-vp-encabezado
-        className={`flex shrink-0 gap-[20px] ${abierta ? 'absolute left-[64px] right-[64px] top-[46px]' : ''}`}
-        style={{ minHeight: altoEncabezado(diapositiva, presentacion), ...(abierta ? { height: altoEncabezado(diapositiva, presentacion), zIndex: zTitulo } : {}) }}
+    // `isolate`: las capas de los bloques (zIndex) quedan dentro de la
+    // diapositiva; si no, tapaban el marco del editor que va encima.
+    <div className={`relative isolate flex h-full w-full flex-col px-[64px] pb-[26px] pt-[46px] ${fondo.className}`} style={fondo.style}>
+      {!hoja && (
+        <header
+          data-vp-encabezado
+          className={`flex shrink-0 gap-[20px] ${abierta ? 'absolute left-[64px] right-[64px] top-[46px]' : ''}`}
+          style={{ minHeight: altoEncabezado(diapositiva, presentacion), ...(abierta ? { height: altoEncabezado(diapositiva, presentacion), zIndex: zTitulo } : {}) }}
+        >
+          {textoTitulo}
+        </header>
+      )}
+      {/* Hoja libre: la cuadrícula cubre toda la hoja (los bloques dejan su medio espacio en el borde). */}
+      <div
+        data-vp-cuerpo
+        className={hoja ? 'absolute' : `relative min-h-0 flex-1 ${abierta ? '' : 'mt-[28px]'}`}
+        style={hoja ? { inset: `${MEDIO_Y}px ${MEDIO_X}px` } : undefined}
       >
-        {linea !== 'ninguna' && <span aria-hidden className="w-[6px] shrink-0 rounded-full" style={{ background: estiloLinea }} />}
-        <div className="min-w-0">
-          <h2 className="text-[length:calc(38px*var(--vp-letra-titulo,1))] font-bold leading-[1.12] tracking-[-0.02em] text-tinta" style={enc?.colorTitulo ? { color: enc.colorTitulo } : undefined}><ConNegritas texto={conMes(diapositiva.titulo, periodo)} /></h2>
-          {diapositiva.subtitulo && <p className="mt-[5px] text-[length:calc(19px*var(--vp-letra-titulo,1))] text-tinta-suave" style={enc?.colorSubtitulo ? { color: enc.colorSubtitulo, opacity: 1 } : undefined}><ConNegritas texto={conMes(diapositiva.subtitulo, periodo)} /></p>}
-        </div>
-      </header>
-      <div data-vp-cuerpo className={`relative min-h-0 flex-1 ${abierta ? '' : 'mt-[28px]'}`}>{cuerpo}</div>
-      <footer className="mt-[18px] flex shrink-0 items-center gap-[20px] text-[length:calc(15px*var(--vp-letra,1))] text-tinta-suave">
+        {cuerpo}
+      </div>
+      <footer
+        className={`flex shrink-0 items-center gap-[20px] text-[length:calc(15px*var(--vp-letra,1))] text-tinta-suave ${hoja ? 'absolute bottom-[26px] left-[64px] right-[64px]' : 'mt-[18px]'}`}
+      >
         <Logo alto={26} src={presentacion.tema.logo} />
         <span className="ml-auto">{nombrePeriodo(periodo)}</span>
         <span className="min-w-[24px] text-right font-semibold text-tinta">{numero > 0 ? numero : ''}</span>

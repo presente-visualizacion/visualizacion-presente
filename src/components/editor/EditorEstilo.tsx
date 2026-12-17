@@ -6,7 +6,7 @@
 // título" en PLAN.md.
 
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Circle, Minus, MoveRight, Square, type LucideIcon } from 'lucide-react';
-import { ALTO_TITULO_MAX, ALTO_TITULO_MIN, altoEncabezado, zonaAbierta } from '@/lib/encabezado';
+import { ALTO_TITULO_MAX, ALTO_TITULO_MIN, altoEncabezado, modoZona, type ModoZona } from '@/lib/encabezado';
 import { opsEncabezado } from '@/lib/edicion/plantillas';
 import { configFiguraDe, type ConfigFigura, type Operacion } from '@/lib/edicion/operaciones';
 import type { Bloque, BloqueFigura, CuadrosBloque, Diapositiva, Encabezado, EstiloBloque, FormaFigura, Presentacion } from '@/lib/tipos';
@@ -41,23 +41,76 @@ const BORDES_SUGERIDOS: { nombre: string; color: string }[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Espacio de la hoja (2026-12-17): normal, título abierto u hoja libre
+
+const MODOS: { valor: ModoZona; nombre: string; detalle: string }[] = [
+  { valor: 'cerrada', nombre: 'Normal', detalle: 'El título arriba y los bloques debajo.' },
+  { valor: 'abierta', nombre: 'Título abierto', detalle: 'Los bloques también pueden ir junto al título (un logo, una cifra...).' },
+  { valor: 'hoja', nombre: 'Hoja libre', detalle: 'Todo se mueve a cualquier lugar de la hoja, de borde a borde, también el título.' },
+];
+
+/** Las operaciones para pasar la diapositiva a ese modo (sin que nada salte de lugar). */
+export function opsModo(presentacion: Presentacion, diapositiva: Diapositiva, modo: ModoZona): Operacion[] {
+  return opsEncabezado(presentacion, diapositiva, { libre: modo === 'abierta' || undefined, hoja: modo === 'hoja' || undefined });
+}
+
+export function EditorEspacio({ presentacion, diapositiva, cambiar }: { presentacion: Presentacion; diapositiva: Diapositiva; cambiar: Cambiar }) {
+  const modo = modoZona(diapositiva);
+  return (
+    <fieldset>
+      <legend className="mb-1 text-sm font-semibold text-tinta">Espacio de la hoja</legend>
+      <div className="grid grid-cols-3 gap-1.5">
+        {MODOS.map((m) => (
+          <label
+            key={m.valor}
+            title={m.detalle}
+            className={`flex cursor-pointer flex-col items-center gap-1 rounded-lg border px-1 py-2 text-center text-[13px] leading-tight has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primario ${modo === m.valor ? 'border-primario bg-tinte font-semibold text-tinta' : 'border-linea-fuerte text-tinta-suave hover:bg-fondo-app'}`}
+          >
+            <input type="radio" name={`espacio-${diapositiva.id}`} className="sr-only" checked={modo === m.valor} onChange={() => cambiar(opsModo(presentacion, diapositiva, m.valor))} />
+            <MiniaturaModo modo={m.valor} />
+            {m.nombre}
+          </label>
+        ))}
+      </div>
+      <p className="mt-1 text-[13px] leading-snug text-tinta-suave">
+        {MODOS.find((m) => m.valor === modo)!.detalle} Al cambiar, nada se mueve de lugar{modo === 'hoja' ? '; arrastra el título o estíralo como a un bloque.' : '.'}
+      </p>
+    </fieldset>
+  );
+}
+
+/** Dibujito de cada modo: dónde va el título (oscuro) y dónde pueden ir los bloques (rosado). */
+function MiniaturaModo({ modo }: { modo: ModoZona }) {
+  return (
+    <svg viewBox="0 0 48 27" className="h-[27px] w-[48px]" aria-hidden>
+      <rect x="0.5" y="0.5" width="47" height="26" rx="2" fill="#fff" stroke="#D9D1D5" />
+      {modo === 'hoja'
+        ? <rect x="1.5" y="1.5" width="45" height="24" rx="1.5" fill="#FCE8EF" />
+        : <rect x="4" y={modo === 'abierta' ? 3 : 9} width="40" height={modo === 'abierta' ? 19 : 13} rx="1.5" fill="#FCE8EF" />}
+      <rect x={modo === 'hoja' ? 14 : 4} y={modo === 'hoja' ? 11 : 3.5} width="18" height="3" rx="1" fill="#241A20" />
+    </svg>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Zona del título
 
 export function EditorEncabezado({ presentacion, diapositiva, cambiar }: { presentacion: Presentacion; diapositiva: Diapositiva; cambiar: Cambiar }) {
   const enc = diapositiva.encabezado ?? {};
   const poner = (cambio: Partial<Encabezado>, grupo?: string) => cambiar(opsEncabezado(presentacion, diapositiva, cambio), grupo);
-  const abierta = zonaAbierta(diapositiva);
+  const modo = modoZona(diapositiva);
   const otras = presentacion.diapositivas.filter((d) => d.tipo === 'contenido' && d.id !== diapositiva.id);
   const aTodas = () => cambiar(otras.map((d): Operacion => {
-    // A cada una lo de esta, sin tocar si su zona está abierta o cerrada.
-    const { libre: _l, ...deEsta } = enc;
-    const valor: Encabezado = { ...deEsta, ...(d.encabezado?.libre ? { libre: true } : {}) };
+    // A cada una lo de esta, sin tocar cómo usa su espacio (ni dónde está su título).
+    const { libre: _l, hoja: _h, ubicacion: _u, ...deEsta } = enc;
+    const { linea: _a, colorTitulo: _b, colorSubtitulo: _c, alto: _d, ...suyo } = d.encabezado ?? {};
+    const valor: Encabezado = { ...deEsta, ...suyo };
     return { op: 'diapositiva.encabezado', diapositiva: d.id, valor: Object.keys(valor).length ? valor : null };
   }));
 
   return (
     <details className="group rounded-lg border border-linea-fuerte p-3" open={Boolean(diapositiva.encabezado)}>
-      <summary className="cursor-pointer text-sm font-semibold text-tinta">Zona del título (línea, colores, alto y espacio)</summary>
+      <summary className="cursor-pointer text-sm font-semibold text-tinta">Zona del título (línea, colores y alto)</summary>
       <div className="mt-3 space-y-3">
         <ElegirColor
           etiqueta="Línea junto al título"
@@ -70,24 +123,18 @@ export function EditorEncabezado({ presentacion, diapositiva, cambiar }: { prese
         {diapositiva.subtitulo && (
           <ElegirColor etiqueta="Color del subtítulo" valor={enc.colorSubtitulo ?? null} opciones={LETRAS_SUGERIDAS} ninguno="El de siempre" onCambiar={(c) => poner({ colorSubtitulo: c ?? undefined })} />
         )}
-        <Deslizador
-          etiqueta="Alto de la zona del título"
-          valor={enc.alto ?? null}
-          porDefecto={altoEncabezado({ ...diapositiva, encabezado: { ...enc, alto: undefined } }, presentacion)}
-          minimo={ALTO_TITULO_MIN}
-          maximo={ALTO_TITULO_MAX}
-          paso={2}
-          onCambiar={(alto) => poner({ alto: alto ?? undefined }, `alto-titulo-${diapositiva.id}`)}
-          nota="Es el mismo en todas las diapositivas (con o sin subtítulo), así los bloques empiezan a la misma altura. Si el título no cabe, la zona crece."
-        />
-        <Casilla
-          etiqueta="Abrir la zona del título para poner bloques ahí"
-          marcada={abierta}
-          onCambiar={(libre) => poner({ libre })}
-          nota={abierta
-            ? 'Puedes llevar bloques (una imagen, unas cifras...) junto al título o encima. Los bloques quedaron donde estaban.'
-            : 'Por ejemplo, un logo o una cifra a la derecha del título. La diapositiva pasa a "Libre" y nada se mueve de lugar.'}
-        />
+        {modo !== 'hoja' && (
+          <Deslizador
+            etiqueta="Alto de la zona del título"
+            valor={enc.alto ?? null}
+            porDefecto={altoEncabezado({ ...diapositiva, encabezado: { ...enc, alto: undefined } }, presentacion)}
+            minimo={ALTO_TITULO_MIN}
+            maximo={ALTO_TITULO_MAX}
+            paso={2}
+            onCambiar={(alto) => poner({ alto: alto ?? undefined }, `alto-titulo-${diapositiva.id}`)}
+            nota="Es el mismo en todas las diapositivas (con o sin subtítulo), así los bloques empiezan a la misma altura. Si el título no cabe, la zona crece."
+          />
+        )}
         {otras.length > 0 && (
           <button type="button" className={CLASE_BOTON} onClick={aTodas} title="La línea, los colores y el alto de esta diapositiva, en todas las de contenido">
             Usar en todas las diapositivas

@@ -7,9 +7,10 @@
 // todo donde estaba. Ver "Mover bloques en la diapositiva" en PLAN.md.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BringToFront, ChartColumn, Group, Hash, Image as IconoImagen, LayoutGrid, Lock, LockOpen, Pencil, SendToBack, Shapes, Table2, Trash2, Type, Ungroup } from 'lucide-react';
+import { BringToFront, ChartColumn, Group, Hash, Heading, Image as IconoImagen, LayoutGrid, Lock, LockOpen, Pencil, SendToBack, Shapes, Table2, Trash2, Type, Ungroup, type LucideIcon } from 'lucide-react';
 import { COLUMNAS_LIBRE, FILAS_LIBRE, ubicacionArrastrada, type Bordes } from '@/lib/disposicion';
 import { visibleEn } from '@/lib/bloques';
+import { modoZona, TITULO_EN_HOJA, ubicacionTitulo } from '@/lib/encabezado';
 import type { Operacion } from '@/lib/edicion/operaciones';
 import { lugaresLibres, opsCambiarDisposicion } from '@/lib/edicion/plantillas';
 import { MEDIO_X, MEDIO_Y } from '@/components/diapositivas/Diapositiva';
@@ -35,14 +36,14 @@ const igual = (a: Ubicacion, b: Ubicacion) => a.columna === b.columna && a.ancho
 const limitar = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
 const TIRADORES: { nombre: string; bordes: Bordes; clase: string; cursor: string }[] = [
-  { nombre: 'esquina de arriba a la izquierda', bordes: { izq: true, der: false, arr: true, aba: false }, clase: '-left-[7px] -top-[7px]', cursor: 'nwse-resize' },
-  { nombre: 'esquina de arriba a la derecha', bordes: { izq: false, der: true, arr: true, aba: false }, clase: '-right-[7px] -top-[7px]', cursor: 'nesw-resize' },
-  { nombre: 'esquina de abajo a la izquierda', bordes: { izq: true, der: false, arr: false, aba: true }, clase: '-bottom-[7px] -left-[7px]', cursor: 'nesw-resize' },
-  { nombre: 'esquina de abajo a la derecha', bordes: { izq: false, der: true, arr: false, aba: true }, clase: '-bottom-[7px] -right-[7px]', cursor: 'nwse-resize' },
-  { nombre: 'borde de arriba', bordes: { izq: false, der: false, arr: true, aba: false }, clase: 'left-1/2 -top-[7px] -translate-x-1/2', cursor: 'ns-resize' },
-  { nombre: 'borde de abajo', bordes: { izq: false, der: false, arr: false, aba: true }, clase: 'left-1/2 -bottom-[7px] -translate-x-1/2', cursor: 'ns-resize' },
-  { nombre: 'borde izquierdo', bordes: { izq: true, der: false, arr: false, aba: false }, clase: '-left-[7px] top-1/2 -translate-y-1/2', cursor: 'ew-resize' },
-  { nombre: 'borde derecho', bordes: { izq: false, der: true, arr: false, aba: false }, clase: '-right-[7px] top-1/2 -translate-y-1/2', cursor: 'ew-resize' },
+  { nombre: 'esquina de arriba a la izquierda', bordes: { izq: true, der: false, arr: true, aba: false }, clase: '-left-[8px] -top-[8px]', cursor: 'nwse-resize' },
+  { nombre: 'esquina de arriba a la derecha', bordes: { izq: false, der: true, arr: true, aba: false }, clase: '-right-[8px] -top-[8px]', cursor: 'nesw-resize' },
+  { nombre: 'esquina de abajo a la izquierda', bordes: { izq: true, der: false, arr: false, aba: true }, clase: '-bottom-[8px] -left-[8px]', cursor: 'nesw-resize' },
+  { nombre: 'esquina de abajo a la derecha', bordes: { izq: false, der: true, arr: false, aba: true }, clase: '-bottom-[8px] -right-[8px]', cursor: 'nwse-resize' },
+  { nombre: 'borde de arriba', bordes: { izq: false, der: false, arr: true, aba: false }, clase: 'left-1/2 -top-[8px] -translate-x-1/2', cursor: 'ns-resize' },
+  { nombre: 'borde de abajo', bordes: { izq: false, der: false, arr: false, aba: true }, clase: 'left-1/2 -bottom-[8px] -translate-x-1/2', cursor: 'ns-resize' },
+  { nombre: 'borde izquierdo', bordes: { izq: true, der: false, arr: false, aba: false }, clase: '-left-[8px] top-1/2 -translate-y-1/2', cursor: 'ew-resize' },
+  { nombre: 'borde derecho', bordes: { izq: false, der: true, arr: false, aba: false }, clase: '-right-[8px] top-1/2 -translate-y-1/2', cursor: 'ew-resize' },
 ];
 
 /** Id nuevo de grupo: "g-k3f9x2ab". */
@@ -68,6 +69,36 @@ export function conSusGrupos(bloques: Bloque[], ids: string[]): string[] {
   return bloques.filter((b) => ids.includes(b.id) || (b.grupo && grupos.has(b.grupo))).map((b) => b.id);
 }
 
+/**
+ * Ir a editar un bloque en el panel (o el título, con `TITULO_EN_HOJA`): el
+ * panel abre la pestaña de la diapositiva y baja hasta él (ver PanelEdicion).
+ */
+export function irAEditar(id: string) {
+  window.dispatchEvent(new CustomEvent('vp:editar', { detail: id }));
+}
+
+/** Una pieza que se mueve en la diapositiva: un bloque o, en la hoja libre, el título. */
+interface Pieza {
+  id: string;
+  nombre: string;
+  Icono: LucideIcon;
+  /** Número del bloque (null: el título). */
+  numero: number | null;
+  bloque?: Bloque;
+}
+
+/** Tiradores invisibles a lo largo de los bordes: se estira desde cualquier parte del borde. */
+const BORDES_INVISIBLES: { bordes: Bordes; clase: string; cursor: string }[] = [
+  { bordes: { izq: false, der: false, arr: true, aba: false }, clase: 'left-[14px] right-[14px] -top-[4px] h-[12px]', cursor: 'ns-resize' },
+  { bordes: { izq: false, der: false, arr: false, aba: true }, clase: 'left-[14px] right-[14px] -bottom-[4px] h-[12px]', cursor: 'ns-resize' },
+  { bordes: { izq: true, der: false, arr: false, aba: false }, clase: 'top-[14px] bottom-[14px] -left-[4px] w-[12px]', cursor: 'ew-resize' },
+  { bordes: { izq: false, der: true, arr: false, aba: false }, clase: 'top-[14px] bottom-[14px] -right-[4px] w-[12px]', cursor: 'ew-resize' },
+  { bordes: { izq: true, der: false, arr: true, aba: false }, clase: '-left-[4px] -top-[4px] h-[18px] w-[18px]', cursor: 'nwse-resize' },
+  { bordes: { izq: false, der: true, arr: true, aba: false }, clase: '-right-[4px] -top-[4px] h-[18px] w-[18px]', cursor: 'nesw-resize' },
+  { bordes: { izq: true, der: false, arr: false, aba: true }, clase: '-bottom-[4px] -left-[4px] h-[18px] w-[18px]', cursor: 'nesw-resize' },
+  { bordes: { izq: false, der: true, arr: false, aba: true }, clase: '-bottom-[4px] -right-[4px] h-[18px] w-[18px]', cursor: 'nwse-resize' },
+];
+
 export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado, onSeleccionar, cambiar }: {
   presentacion: Presentacion;
   diapositiva: Diapositiva;
@@ -85,15 +116,21 @@ export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado,
   useEffect(() => { if (!seleccionado) setOtros([]); }, [seleccionado]);
   const quitar = usarQuitarBloques(presentacion, periodo, (ops) => cambiar(ops));
 
+  const hoja = modoZona(diapositiva) === 'hoja';
   const visibles = diapositiva.bloques.filter((b) => visibleEn(b, periodo));
   const lugares = lugaresLibres(diapositiva);
-  const lugarDe = (id: string) => lugares[diapositiva.bloques.findIndex((b) => b.id === id)];
   const bloqueDe = (id: string) => diapositiva.bloques.find((b) => b.id === id);
-  // Lo elegido: el principal, los otros y todos los de sus grupos.
-  const seleccion = seleccionado && visibles.some((b) => b.id === seleccionado)
-    ? conSusGrupos(visibles, [seleccionado, ...otros.filter((o) => o !== seleccionado)])
-    : [];
+  const lugarDe = (id: string) => (id === TITULO_EN_HOJA ? ubicacionTitulo(diapositiva, presentacion) : lugares[diapositiva.bloques.findIndex((b) => b.id === id)]);
+  const piezas: Pieza[] = [
+    ...(hoja ? [{ id: TITULO_EN_HOJA, nombre: 'Título', Icono: Heading, numero: null }] : []),
+    ...diapositiva.bloques.flatMap((b, i) => (visibleEn(b, periodo) ? [{ id: b.id, nombre: NOMBRES[b.tipo], Icono: ICONOS_BLOQUE[b.tipo], numero: i + 1, bloque: b }] : [])),
+  ];
+  const existe = (id: string) => piezas.some((x) => x.id === id);
+  // Lo elegido: el principal, los otros y todos los de sus grupos (el título, si está, primero).
+  const ids = seleccionado && existe(seleccionado) ? [seleccionado, ...otros.filter((o) => o !== seleccionado && existe(o))] : [];
+  const seleccion = [...(ids.includes(TITULO_EN_HOJA) ? [TITULO_EN_HOJA] : []), ...conSusGrupos(visibles, ids)];
   const elegidos = seleccion.map(bloqueDe).filter((b): b is Bloque => Boolean(b));
+  const fijo = (id: string) => Boolean(bloqueDe(id)?.fijo);
 
   // Dónde está cada cosa, en px de la diapositiva (1280 x 720).
   const medir = useCallback(() => {
@@ -136,10 +173,13 @@ export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado,
   });
   const escala = () => (raiz.current?.getBoundingClientRect().width ?? 1280) / 1280;
 
-  /** Las operaciones para dejar esos bloques en esos lugares (pasando a libre si hace falta). */
+  /** Las operaciones para dejar esas piezas en esos lugares (pasando a libre si hace falta). */
   const opsUbicar = (nuevos: Record<string, Ubicacion>): Operacion[] => {
     const ops = (diapositiva.disposicion ?? 'una') === 'libre' ? [] : opsCambiarDisposicion(diapositiva, 'libre');
-    for (const [id, u] of Object.entries(nuevos)) ops.push({ op: 'bloque.aspecto', bloque: id, fondo: bloqueDe(id)?.fondo ?? null, ubicacion: u });
+    for (const [id, u] of Object.entries(nuevos)) {
+      if (id === TITULO_EN_HOJA) ops.push({ op: 'diapositiva.encabezado', diapositiva: diapositiva.id, valor: { ...diapositiva.encabezado, ubicacion: u } });
+      else ops.push({ op: 'bloque.aspecto', bloque: id, fondo: bloqueDe(id)?.fondo ?? null, ubicacion: u });
+    }
     return ops;
   };
 
@@ -150,7 +190,7 @@ export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado,
       return;
     }
     // Con Mayúscula o Ctrl: lo suma o lo saca (con su grupo).
-    const delGrupo = conSusGrupos(visibles, [id]);
+    const delGrupo = id === TITULO_EN_HOJA ? [id] : conSusGrupos(visibles, [id]);
     if (seleccion.includes(id)) {
       const quedan = seleccion.filter((x) => !delGrupo.includes(x));
       onSeleccionar(quedan[0] ?? null);
@@ -160,18 +200,25 @@ export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado,
     }
   };
 
-  const empezar = (e: React.PointerEvent, bloque: string, bordes: Bordes | null) => {
+  const editar = (id: string) => {
+    if (!seleccion.includes(id)) elegir(id, false);
+    irAEditar(id);
+  };
+
+  const empezar = (e: React.PointerEvent, pieza: string, bordes: Bordes | null) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!bordes && (e.shiftKey || e.ctrlKey || e.metaKey)) return elegir(bloque, true);
-    // Se arrastra lo elegido si el bloque ya estaba entre lo elegido; si no, solo él (y su grupo).
-    const ids = bordes ? [bloque] : seleccion.includes(bloque) ? seleccion : conSusGrupos(visibles, [bloque]);
-    if (!seleccion.includes(bloque)) elegir(bloque, false);
-    if (ids.some((id) => bloqueDe(id)?.fijo)) return; // Fijos: solo se eligen.
+    if (!bordes && (e.shiftKey || e.ctrlKey || e.metaKey)) return elegir(pieza, true);
+    // Estirar: solo esa pieza. Mover: lo elegido si la pieza estaba entre lo
+    // elegido; si no, solo ella (y su grupo).
+    const delGrupo = pieza === TITULO_EN_HOJA ? [pieza] : conSusGrupos(visibles, [pieza]);
+    const mueve = bordes ? [pieza] : seleccion.includes(pieza) ? seleccion : delGrupo;
+    if (!seleccion.includes(pieza)) elegir(pieza, false);
+    if (mueve.some(fijo)) return; // Fijos: solo se eligen.
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const desde = Object.fromEntries(ids.map((id) => [id, lugarDe(id)]));
-    setArrastre({ ids, bordes, x0: e.clientX, y0: e.clientY, desde, ahora: desde, movio: false });
+    const desde = Object.fromEntries(mueve.map((id) => [id, lugarDe(id)]));
+    setArrastre({ ids: mueve, bordes, x0: e.clientX, y0: e.clientY, desde, ahora: desde, movio: false });
   };
   const mover = (e: React.PointerEvent) => {
     if (!arrastre) return;
@@ -198,11 +245,17 @@ export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado,
   };
 
   // Con el teclado: flechas mueven lo elegido; con Mayúscula, cambian el
-  // tamaño (si hay uno solo); Supr lo quita.
-  const teclear = (e: React.KeyboardEvent, bloque: string) => {
+  // tamaño; Enter lleva a editarlo; Supr lo quita.
+  const teclear = (e: React.KeyboardEvent, pieza: string) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      editar(pieza);
+      return;
+    }
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      quitar.pedir(elegidos.length ? elegidos : [bloqueDe(bloque)!], () => onSeleccionar(null));
+      const lista = elegidos.length ? elegidos : [bloqueDe(pieza)].filter((b): b is Bloque => Boolean(b));
+      quitar.pedir(lista, () => onSeleccionar(null));
       return;
     }
     const pasos: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -212,21 +265,20 @@ export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado,
       return;
     }
     e.preventDefault();
-    const ids = seleccion.length ? seleccion : [bloque];
-    if (ids.some((id) => bloqueDe(id)?.fijo)) return;
+    const mueve = seleccion.length ? seleccion : [pieza];
+    if (mueve.some(fijo)) return;
     let nuevos: Record<string, Ubicacion>;
     if (e.shiftKey) {
-      if (ids.length > 1) return;
-      nuevos = { [bloque]: ubicacionArrastrada(lugarDe(bloque), paso[0], paso[1], { izq: false, der: true, arr: false, aba: true }) };
+      nuevos = { [pieza]: ubicacionArrastrada(lugarDe(pieza), paso[0], paso[1], { izq: false, der: true, arr: false, aba: true }) };
     } else {
-      const movidos = moverJuntos(ids.map(lugarDe), paso[0], paso[1]);
-      nuevos = Object.fromEntries(ids.map((id, i) => [id, movidos[i]]));
+      const movidos = moverJuntos(mueve.map(lugarDe), paso[0], paso[1]);
+      nuevos = Object.fromEntries(mueve.map((id, i) => [id, movidos[i]]));
     }
     const cambiados = Object.fromEntries(Object.entries(nuevos).filter(([id, u]) => !igual(u, lugarDe(id))));
-    if (Object.keys(cambiados).length) cambiar(opsUbicar(cambiados), `teclas-${ids.join(',')}`);
+    if (Object.keys(cambiados).length) cambiar(opsUbicar(cambiados), `teclas-${mueve.join(',')}`);
   };
 
-  // Acciones de la barra de lo elegido.
+  // Acciones de la barra de lo elegido (sobre los bloques; el título no se agrupa ni se quita).
   const todosFijos = elegidos.length > 0 && elegidos.every((b) => b.fijo);
   const unGrupo = elegidos.length > 1 && Boolean(elegidos[0].grupo) && elegidos.every((b) => b.grupo === elegidos[0].grupo);
   const fijar = () => cambiar(elegidos.map((b): Operacion => ({ op: 'bloque.fijo', bloque: b.id, valor: !todosFijos })));
@@ -256,15 +308,16 @@ export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado,
     return { x, y, w: Math.max(...cs.map((c) => c.x + c.w)) + 12 - x, h: Math.max(...cs.map((c) => c.y + c.h)) + 12 - y };
   })() : null;
   const claseBoton = 'flex h-[26px] items-center justify-center gap-1 rounded-full bg-white text-[13px] font-semibold text-tinta shadow ring-1 ring-linea-fuerte hover:bg-tinte';
+  const ayuda = 'Arrastra para moverlo; tira de cualquier borde o esquina para cambiar el tamaño; doble clic o Enter para editarlo; Mayúscula y clic para elegir varios; flechas para moverlo, Mayúscula y flechas para cambiar el tamaño.';
 
   return (
     <div
       ref={raiz}
-      className="absolute inset-0"
+      className="absolute inset-0 z-10 select-none"
       onPointerMove={mover}
       onPointerUp={soltar}
       onPointerCancel={() => setArrastre(null)}
-      onPointerDown={(e) => { if (e.target === e.currentTarget) onSeleccionar(null); }}
+      onPointerDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onSeleccionar(null); } }}
     >
       {/* La cuadrícula, mientras se arrastra. */}
       {arrastre && (
@@ -295,42 +348,70 @@ export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado,
         />
       )}
 
-      {diapositiva.bloques.map((b, i) => {
-        const caja = cajas[b.id];
-        if (!caja || !visibleEn(b, periodo)) return null;
-        const principal = seleccionado === b.id;
-        const elegido = seleccion.includes(b.id);
-        const Icono = ICONOS_BLOQUE[b.tipo];
-        const enArrastre = arrastre?.ids.includes(b.id);
+      {piezas.map((pz) => {
+        const caja = cajas[pz.id];
+        if (!caja) return null;
+        const principal = seleccionado === pz.id;
+        const elegido = seleccion.includes(pz.id);
+        const esFijo = fijo(pz.id);
+        const enArrastre = arrastre?.ids.includes(pz.id);
+        const nombre = pz.numero ? `${pz.numero}. ${pz.nombre}` : pz.nombre;
         return (
           <div
-            key={b.id}
+            key={pz.id}
             role="button"
             tabIndex={0}
-            aria-label={`Bloque ${i + 1}, ${NOMBRES[b.tipo]}${b.titulo ? `: ${b.titulo}` : ''}${b.fijo ? ' (fijo)' : ''}. Arrastra para moverlo; Mayúscula y clic para elegir varios; flechas para moverlo, Mayúscula y flechas para cambiar el tamaño, Supr para quitarlo.`}
+            aria-label={`${pz.numero ? `Bloque ${pz.numero}, ${pz.nombre}` : 'Título de la diapositiva'}${pz.bloque?.titulo ? `: ${pz.bloque.titulo}` : ''}${esFijo ? ' (fijo)' : ''}. ${ayuda}`}
             aria-pressed={elegido}
-            onPointerDown={(e) => empezar(e, b.id, null)}
-            onKeyDown={(e) => teclear(e, b.id)}
-            onFocus={() => { if (!elegido) onSeleccionar(b.id); }}
-            className={`group absolute rounded-[10px] outline-none transition-[box-shadow] ${b.fijo ? 'cursor-pointer' : 'cursor-move'} ${
-              principal ? 'z-10 shadow-[0_0_0_3px_var(--color-primario)]' : elegido ? 'z-10 shadow-[0_0_0_2px_var(--color-primario)]' : 'hover:shadow-[0_0_0_2px_rgba(212,20,90,0.45)] focus-visible:shadow-[0_0_0_3px_var(--color-primario)]'
+            onPointerDown={(e) => empezar(e, pz.id, null)}
+            onDoubleClick={() => editar(pz.id)}
+            onKeyDown={(e) => teclear(e, pz.id)}
+            onFocus={() => { if (!elegido) onSeleccionar(pz.id); }}
+            className={`group absolute rounded-[10px] outline-none transition-[box-shadow] ${esFijo ? 'cursor-pointer' : 'cursor-move'} ${
+              principal ? 'z-10 shadow-[0_0_0_3px_var(--color-primario)]' : elegido ? 'z-10 shadow-[0_0_0_2px_var(--color-primario)]' : 'hover:z-10 hover:shadow-[0_0_0_2px_rgba(212,20,90,0.55)] focus-visible:shadow-[0_0_0_3px_var(--color-primario)]'
             } ${enArrastre && arrastre?.movio ? 'opacity-40' : ''}`}
             style={{ left: caja.x - 6, top: caja.y - 6, width: caja.w + 12, height: caja.h + 12 }}
           >
-            {!principal && (
-              <span className="absolute -top-[30px] left-0 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-primario px-2.5 py-1 text-[13px] font-semibold text-white opacity-0 shadow group-hover:opacity-100">
-                <Icono size={13} aria-hidden /> {i + 1}. {NOMBRES[b.tipo]}
-                {b.fijo && <Lock size={12} aria-label="fijo" />}
-                {b.grupo && <Group size={12} aria-label="en un grupo" />}
+            {/* Al pasar por encima: su nombre y "Editar", a mano (dentro del marco, arriba). */}
+            {!principal && !arrastre && (
+              <span className="pointer-events-none absolute left-[8px] right-[8px] top-[8px] flex items-start justify-between gap-2 opacity-0 transition-opacity group-hover:opacity-100">
+                {caja.w > 200 ? (
+                  <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-primario px-2.5 py-1 text-[13px] font-semibold text-white shadow">
+                    <pz.Icono size={13} aria-hidden /> {nombre}
+                    {esFijo && <Lock size={12} aria-label="fijo" />}
+                    {pz.bloque?.grupo && <Group size={12} aria-label="en un grupo" />}
+                  </span>
+                ) : <span />}
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  // Al apretar (no al soltar): si no, el marco toma el foco, elige
+                  // el bloque y este botón desaparece antes del clic.
+                  onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); if (e.button === 0) editar(pz.id); }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  className={`${claseBoton} pointer-events-auto px-2.5`}
+                >
+                  <Pencil size={13} aria-hidden /> Editar
+                </button>
               </span>
             )}
-            {principal && seleccion.length === 1 && !b.fijo && TIRADORES.map((t) => (
+            {/* Estirar desde cualquier borde o esquina (también sin elegirlo antes). */}
+            {!esFijo && !arrastre && BORDES_INVISIBLES.map((t, k) => (
+              <span
+                key={k}
+                aria-hidden
+                onPointerDown={(e) => empezar(e, pz.id, t.bordes)}
+                className={`absolute ${t.clase}`}
+                style={{ cursor: t.cursor }}
+              />
+            ))}
+            {principal && !esFijo && TIRADORES.map((t) => (
               <span
                 key={t.nombre}
                 aria-hidden
                 title={`Tirar del ${t.nombre} para cambiar el tamaño`}
-                onPointerDown={(e) => empezar(e, b.id, t.bordes)}
-                className={`absolute h-[14px] w-[14px] rounded-[4px] border-2 border-primario bg-white ${t.clase}`}
+                onPointerDown={(e) => empezar(e, pz.id, t.bordes)}
+                className={`absolute h-[16px] w-[16px] rounded-[4px] border-2 border-primario bg-white shadow ${t.clase}`}
                 style={{ cursor: t.cursor }}
               />
             ))}
@@ -338,56 +419,59 @@ export function MoverBloques({ presentacion, diapositiva, periodo, seleccionado,
         );
       })}
 
-      {/* Barra de lo elegido: arriba del bloque principal (abajo si no hay lugar), hacia el lado con espacio. */}
+      {/* Barra de lo elegido: arriba a la derecha del principal (como antes), o a la izquierda / abajo si no hay lugar. */}
       {(() => {
-        const b = seleccionado ? bloqueDe(seleccionado) : undefined;
-        const caja = b && cajas[b.id];
-        if (!b || !caja || arrastre || !seleccion.includes(b.id)) return null;
-        const i = diapositiva.bloques.indexOf(b);
-        const Icono = ICONOS_BLOQUE[b.tipo];
+        const pz = seleccionado ? piezas.find((x) => x.id === seleccionado) : undefined;
+        const caja = pz && cajas[pz.id];
+        if (!pz || !caja || arrastre || !seleccion.includes(pz.id)) return null;
         const arriba = caja.y - 6 - 36 >= 0;
-        const izquierda = caja.x + caja.w / 2 < 640;
+        const aLaDerecha = caja.x + caja.w > 470;
+        const b = pz.bloque;
         return (
           <div
             className="absolute z-20 flex items-center gap-1 whitespace-nowrap"
             style={{
               top: arriba ? caja.y - 6 - 34 : caja.y + caja.h + 12,
-              ...(izquierda ? { left: caja.x - 6 } : { right: 1280 - (caja.x + caja.w + 6) }),
+              ...(aLaDerecha ? { right: 1280 - (caja.x + caja.w + 6) } : { left: caja.x - 6 }),
             }}
             onPointerDown={(e) => e.stopPropagation()}
           >
             <span className="flex h-[26px] items-center gap-1.5 rounded-full bg-primario px-2.5 text-[13px] font-semibold text-white shadow">
-              <Icono size={13} aria-hidden /> {i + 1}. {NOMBRES[b.tipo]}
-              {b.fijo && <Lock size={12} aria-label="fijo" />}
-              {b.grupo && <Group size={12} aria-label="en un grupo" />}
+              <pz.Icono size={13} aria-hidden /> {pz.numero ? `${pz.numero}. ${pz.nombre}` : pz.nombre}
+              {b?.fijo && <Lock size={12} aria-label="fijo" />}
+              {b?.grupo && <Group size={12} aria-label="en un grupo" />}
             </span>
             {seleccion.length > 1 && <span className="flex h-[26px] items-center rounded-full bg-tinta px-2.5 text-[12px] font-semibold text-white">{seleccion.length} elegidos</span>}
-            <button type="button" onClick={() => document.getElementById(`editor-bloque-${b.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className={`${claseBoton} px-2.5`}>
+            <button type="button" onClick={() => irAEditar(pz.id)} className={`${claseBoton} px-2.5`}>
               <Pencil size={13} aria-hidden /> Editar
             </button>
-            {seleccion.length > 1 && (
+            {elegidos.length > 1 && (
               <button type="button" onClick={agrupar} title={unGrupo ? 'Desagrupar' : 'Agrupar: se eligen y se mueven juntos'} className={`${claseBoton} px-2.5`}>
                 {unGrupo ? <><Ungroup size={13} aria-hidden /> Desagrupar</> : <><Group size={13} aria-hidden /> Agrupar</>}
               </button>
             )}
-            <button type="button" onClick={fijar} title={todosFijos ? 'Soltar: se puede volver a mover' : 'Fijar: que no se mueva al arrastrar'} aria-label={todosFijos ? 'Soltar' : 'Fijar'} className={`${claseBoton} w-[26px] ${todosFijos ? 'text-primario' : ''}`}>
-              {todosFijos ? <Lock size={13} aria-hidden /> : <LockOpen size={13} aria-hidden />}
-            </button>
-            <button type="button" onClick={() => capa(true)} title="Traer al frente (encima de los demás)" aria-label="Traer al frente" className={`${claseBoton} w-[26px]`}>
-              <BringToFront size={13} aria-hidden />
-            </button>
-            <button type="button" onClick={() => capa(false)} title="Enviar al fondo (detrás de los demás)" aria-label="Enviar al fondo" className={`${claseBoton} w-[26px]`}>
-              <SendToBack size={13} aria-hidden />
-            </button>
-            <button
-              type="button"
-              aria-label={seleccion.length > 1 ? `Quitar los ${seleccion.length} bloques` : `Quitar el bloque ${i + 1}`}
-              title="Quitar (de este mes, de algunos o de todos)"
-              onClick={() => quitar.pedir(elegidos, () => onSeleccionar(null))}
-              className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-white text-[#8E1015] shadow ring-1 ring-linea-fuerte hover:bg-[#FDECEC]"
-            >
-              <Trash2 size={13} aria-hidden />
-            </button>
+            {elegidos.length > 0 && (
+              <>
+                <button type="button" onClick={fijar} title={todosFijos ? 'Soltar: se puede volver a mover' : 'Fijar: que no se mueva al arrastrar'} aria-label={todosFijos ? 'Soltar' : 'Fijar'} className={`${claseBoton} w-[26px] ${todosFijos ? 'text-primario' : ''}`}>
+                  {todosFijos ? <Lock size={13} aria-hidden /> : <LockOpen size={13} aria-hidden />}
+                </button>
+                <button type="button" onClick={() => capa(true)} title="Traer al frente (encima de los demás)" aria-label="Traer al frente" className={`${claseBoton} w-[26px]`}>
+                  <BringToFront size={13} aria-hidden />
+                </button>
+                <button type="button" onClick={() => capa(false)} title="Enviar al fondo (detrás de los demás)" aria-label="Enviar al fondo" className={`${claseBoton} w-[26px]`}>
+                  <SendToBack size={13} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  aria-label={elegidos.length > 1 ? `Quitar los ${elegidos.length} bloques` : `Quitar el bloque ${pz.numero ?? ''}`}
+                  title="Quitar (de este mes, de algunos o de todos)"
+                  onClick={() => quitar.pedir(elegidos, () => onSeleccionar(null))}
+                  className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-white text-[#8E1015] shadow ring-1 ring-linea-fuerte hover:bg-[#FDECEC]"
+                >
+                  <Trash2 size={13} aria-hidden />
+                </button>
+              </>
+            )}
           </div>
         );
       })()}

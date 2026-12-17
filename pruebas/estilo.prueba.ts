@@ -7,10 +7,10 @@ import { conSusGrupos, moverJuntos } from '@/components/editor/MoverBloques';
 import { opsMostrarEnMeses, opsQuitarDeMeses, visibleEn } from '@/lib/bloques';
 import { COLUMNAS_LIBRE, FILAS_LIBRE } from '@/lib/disposicion';
 import { aplicar, aplicarVarias, inversa, type Operacion } from '@/lib/edicion/operaciones';
-import { opsAgregarBloque, opsDuplicarBloque, opsInsertarBloque } from '@/lib/edicion/plantillas';
+import { lugaresLibres, opsAgregarBloque, opsDuplicarBloque, opsInsertarBloque } from '@/lib/edicion/plantillas';
 import { copiarDiapositiva, opsPegarDiapositiva } from '@/lib/edicion/portapapeles';
 import { validarOperaciones, validarPresentacion } from '@/lib/edicion/validar';
-import { altoEncabezado, ALTO_TITULO, filasDelTitulo, ubicacionEnOtraZona, zonaBloques } from '@/lib/encabezado';
+import { altoEncabezado, ALTO_TITULO, filasDelTitulo, modoZona, rectDe, ubicacionEnOtraZona, ubicacionPie, ubicacionTitulo, zonaBloques } from '@/lib/encabezado';
 import { opsEncabezado } from '@/lib/edicion/plantillas';
 import type { Bloque, Presentacion } from '@/lib/tipos';
 import { muestra } from './muestra';
@@ -234,5 +234,78 @@ describe('quitar bloques de algunos meses', () => {
     expect(validarPresentacion(malo).ok).toBe(false);
     // Y la operación los filtra.
     expect(bloque(aplicar(p, { op: 'bloque.meses', bloque: b.id, ocultoEn: ['2001-01'] }), b.id).ocultoEn).toBeUndefined();
+  });
+});
+
+describe('hoja libre (2026-12-17)', () => {
+  const enPx = (u: { columna: number; ancho: number; fila: number; alto: number }, z: ReturnType<typeof zonaBloques>) => rectDe(u, z);
+
+  it('al liberar la hoja nada se mueve y el título queda donde estaba', () => {
+    const p = muestra();
+    const d = contenido(p);
+    const ops = opsEncabezado(p, d, { hoja: true });
+    const p1 = aplicarYDeshacer(p, ops);
+    const d1 = p1.diapositivas.find((x) => x.id === d.id)!;
+    expect(modoZona(d1)).toBe('hoja');
+    expect(d1.encabezado?.ubicacion).toBeDefined();
+    // Cada bloque, en px del lienzo, casi en el mismo lugar (menos de una casilla).
+    const antes = zonaBloques(d, p);
+    const despues = zonaBloques(d1, p1);
+    expect(despues).toEqual({ izquierda: 14, arriba: 7, ancho: 1252, alto: 706 });
+    const lugares = lugaresLibres(d);
+    d1.bloques.forEach((b, i) => {
+      const a = enPx(lugares[i], antes);
+      const n = enPx(b.ubicacion!, despues);
+      expect(Math.abs(a.izquierda - n.izquierda)).toBeLessThan(27);
+      expect(Math.abs(a.arriba - n.arriba)).toBeLessThan(23);
+      expect(Math.abs(a.ancho - n.ancho)).toBeLessThan(27);
+    });
+    // El título: arriba a la izquierda, a lo ancho.
+    const t = enPx(d1.encabezado!.ubicacion!, despues);
+    expect(Math.abs(t.arriba - 39)).toBeLessThan(23);
+    expect(Math.abs(t.izquierda - 50)).toBeLessThan(27);
+    // Y al volver a la normal, los bloques regresan y el título vuelve arriba.
+    const p2 = opsEncabezado(p1, d1, { hoja: undefined }).reduce(aplicar, p1);
+    const d2 = p2.diapositivas.find((x) => x.id === d.id)!;
+    expect(modoZona(d2)).toBe('cerrada');
+    expect(d2.encabezado).toBeUndefined();
+    expect(d2.bloques.map((b) => b.ubicacion)).toEqual(lugares);
+  });
+
+  it('el título se mueve como un bloque y lo nuevo no va encima del título ni del pie', () => {
+    const p = muestra();
+    const d = contenido(p);
+    const p1 = opsEncabezado(p, d, { hoja: true }).reduce(aplicar, p);
+    const d1 = p1.diapositivas.find((x) => x.id === d.id)!;
+    const ubicacion = { columna: 20, ancho: 28, fila: 2, alto: 4 };
+    const op: Operacion = { op: 'diapositiva.encabezado', diapositiva: d.id, valor: { ...d1.encabezado, ubicacion } };
+    expect(validarOperaciones([op]).ok).toBe(true);
+    const p2 = aplicarYDeshacer(p1, [op]);
+    const d2 = p2.diapositivas.find((x) => x.id === d.id)!;
+    expect(ubicacionTitulo(d2, p2)).toEqual(ubicacion);
+    // Una diapositiva vacía: lo insertado evita el título y el pie.
+    const vacia = { ...d2, bloques: [] };
+    const p3 = { ...p2, diapositivas: p2.diapositivas.map((x) => (x.id === d.id ? vacia : x)) };
+    const r = opsInsertarBloque(p3, d.id, 'texto')!;
+    const u = r.bloque.ubicacion!;
+    const pie = ubicacionPie(vacia, p3);
+    const choca = (a: typeof u, b: typeof u) => a.columna < b.columna + b.ancho && b.columna < a.columna + a.ancho && a.fila < b.fila + b.alto && b.fila < a.fila + a.alto;
+    expect(choca(u, ubicacion)).toBe(false);
+    expect(choca(u, pie)).toBe(false);
+  });
+
+  it('pasar de título abierto a hoja libre y volver', () => {
+    const p = muestra();
+    const d = contenido(p);
+    const p1 = opsEncabezado(p, d, { libre: true }).reduce(aplicar, p);
+    const d1 = p1.diapositivas.find((x) => x.id === d.id)!;
+    const p2 = aplicarYDeshacer(p1, opsEncabezado(p1, d1, { libre: undefined, hoja: true }));
+    const d2 = p2.diapositivas.find((x) => x.id === d.id)!;
+    expect(modoZona(d2)).toBe('hoja');
+    const p3 = opsEncabezado(p2, d2, { libre: true, hoja: undefined }).reduce(aplicar, p2);
+    const d3 = p3.diapositivas.find((x) => x.id === d.id)!;
+    expect(modoZona(d3)).toBe('abierta');
+    expect(d3.encabezado?.ubicacion).toBeUndefined();
+    expect(d3.bloques.map((b) => b.ubicacion)).toEqual(d1.bloques.map((b) => b.ubicacion));
   });
 });
